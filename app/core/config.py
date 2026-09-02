@@ -77,6 +77,8 @@ class Settings(BaseSettings):
     embedding_model: str = "embeddinggemma:latest"
     embedding_dimension: int = Field(default=768, gt=0)
     embedding_batch_size: int = Field(default=16, ge=1, le=128)
+    qdrant_url: str = "http://localhost:6333"
+    qdrant_collection_name: str = "hr_policies"
 
     @field_validator("ollama_base_url")
     @classmethod
