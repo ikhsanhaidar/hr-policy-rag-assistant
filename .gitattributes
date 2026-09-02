@@ -1,0 +1,7 @@
+# Use Linux line endings for source and configuration files
+* text=auto eol=lf
+
+# Keep Windows scripts compatible
+*.bat text eol=crlf
+*.cmd text eol=crlf
+*.ps1 text eol=crlf
