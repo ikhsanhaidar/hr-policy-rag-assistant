@@ -23,7 +23,8 @@ class PolicyDocument(BaseModel):
     content: str = Field(min_length=1)
     metadata: DocumentMetadata
     source: Path
-    
+
+
 class ChunkMetadata(DocumentMetadata):
     """Metadata attached to one policy text chunk."""
 
