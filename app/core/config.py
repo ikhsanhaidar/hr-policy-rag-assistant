@@ -74,6 +74,9 @@ class Settings(BaseSettings):
     ollama_timeout_seconds: float = Field(default=300, gt=0)
     ollama_temperature: float = Field(default=0.1, ge=0, le=2)
     ollama_num_ctx: int = Field(default=2048, ge=512)
+    embedding_model: str = "embeddinggemma:latest"
+    embedding_dimension: int = Field(default=768, gt=0)
+    embedding_batch_size: int = Field(default=16, ge=1, le=128)
 
     @field_validator("ollama_base_url")
     @classmethod
