@@ -23,3 +23,19 @@ class PolicyDocument(BaseModel):
     content: str = Field(min_length=1)
     metadata: DocumentMetadata
     source: Path
+    
+class ChunkMetadata(DocumentMetadata):
+    """Metadata attached to one policy text chunk."""
+
+    chunk_id: str = Field(min_length=1)
+    section_title: str = Field(min_length=1)
+    section_index: int = Field(ge=1)
+    part_index: int = Field(ge=1)
+    source: str = Field(min_length=1)
+
+
+class PolicyChunk(BaseModel):
+    """A retrievable text chunk from a policy document."""
+
+    content: str = Field(min_length=1)
+    metadata: ChunkMetadata
