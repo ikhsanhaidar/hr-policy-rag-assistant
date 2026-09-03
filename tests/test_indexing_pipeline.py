@@ -5,7 +5,11 @@ from unittest.mock import Mock
 
 import pytest
 
+from app.ingestion.heading_chunker import HeadingChunker
 from app.ingestion.indexing_pipeline import PolicyIndexingPipeline
+from app.ingestion.markdown_loader import MarkdownDocumentLoader
+from app.retrieval.embedding_client import EmbeddingClient
+from app.retrieval.qdrant_store import QdrantVectorStore
 from app.schemas.document import ChunkMetadata, PolicyChunk
 
 
@@ -31,10 +35,12 @@ def make_chunk() -> PolicyChunk:
 
 
 def test_pipeline_indexes_policy_chunks() -> None:
-    loader = Mock()
-    chunker = Mock()
-    embedding_client = Mock()
-    vector_store = Mock()
+    """Pipeline should embed and store every generated chunk."""
+
+    loader = Mock(spec=MarkdownDocumentLoader)
+    chunker = Mock(spec=HeadingChunker)
+    embedding_client = Mock(spec=EmbeddingClient)
+    vector_store = Mock(spec=QdrantVectorStore)
 
     chunk = make_chunk()
     vector = [1.0, 0.0, 0.0]
@@ -59,6 +65,8 @@ def test_pipeline_indexes_policy_chunks() -> None:
     assert result.points_upserted == 1
     assert result.points_in_collection == 1
 
+    loader.load_directory.assert_called_once_with("data/sample")
+    chunker.split_documents.assert_called_once_with(loader.load_directory.return_value)
     embedding_client.embed_texts.assert_called_once_with(
         [
             (
@@ -69,13 +77,16 @@ def test_pipeline_indexes_policy_chunks() -> None:
         ]
     )
     vector_store.upsert.assert_called_once_with([chunk], [vector])
+    vector_store.count.assert_called_once_with()
 
 
 def test_pipeline_rejects_empty_chunks() -> None:
-    loader = Mock()
-    chunker = Mock()
-    embedding_client = Mock()
-    vector_store = Mock()
+    """Pipeline should stop when chunking produces no content."""
+
+    loader = Mock(spec=MarkdownDocumentLoader)
+    chunker = Mock(spec=HeadingChunker)
+    embedding_client = Mock(spec=EmbeddingClient)
+    vector_store = Mock(spec=QdrantVectorStore)
 
     loader.load_directory.return_value = [object()]
     chunker.split_documents.return_value = []
@@ -87,8 +98,12 @@ def test_pipeline_rejects_empty_chunks() -> None:
         vector_store=vector_store,
     )
 
-    with pytest.raises(ValueError, match="No policy chunks"):
+    with pytest.raises(
+        ValueError,
+        match="No policy chunks were produced for indexing",
+    ):
         pipeline.run("data/sample")
 
     embedding_client.embed_texts.assert_not_called()
     vector_store.upsert.assert_not_called()
+    vector_store.count.assert_not_called()
