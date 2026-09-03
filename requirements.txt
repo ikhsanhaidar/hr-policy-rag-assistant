@@ -3,3 +3,4 @@ pydantic-settings>=2.0,<3.0
 python-dotenv>=1.0,<2.0
 PyYAML==6.0.3
 qdrant-client>=1.19.0,<2.0.0
+streamlit>=1.63.0,<1.64.0
