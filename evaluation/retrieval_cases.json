@@ -1,0 +1,77 @@
+[
+    {
+        "id": "RET-001",
+        "question": "Berapa hari cuti tahunan yang diperoleh karyawan?",
+        "expected_document_id": "HR-POL-001"
+    },
+    {
+        "id": "RET-002",
+        "question": "Kapan karyawan baru boleh menggunakan cuti tahunan?",
+        "expected_document_id": "HR-POL-001"
+    },
+    {
+        "id": "RET-003",
+        "question": "Bagaimana prosedur mengajukan cuti lebih dari tiga hari?",
+        "expected_document_id": "HR-POL-001"
+    },
+    {
+        "id": "RET-004",
+        "question": "Kapan batas penggunaan sisa cuti yang dibawa ke tahun berikutnya?",
+        "expected_document_id": "HR-POL-001"
+    },
+    {
+        "id": "RET-005",
+        "question": "Apa yang harus dilakukan karyawan jika terlambat datang?",
+        "expected_document_id": "HR-POL-002"
+    },
+    {
+        "id": "RET-006",
+        "question": "Jam berapa karyawan dianggap terlambat?",
+        "expected_document_id": "HR-POL-002"
+    },
+    {
+        "id": "RET-007",
+        "question": "Berapa hari dalam seminggu karyawan boleh bekerja jarak jauh?",
+        "expected_document_id": "HR-POL-002"
+    },
+    {
+        "id": "RET-008",
+        "question": "Apa konsekuensi titip absen atau manipulasi kehadiran?",
+        "expected_document_id": "HR-POL-002"
+    },
+    {
+        "id": "RET-009",
+        "question": "Apakah karyawan boleh menerima uang tunai dari vendor?",
+        "expected_document_id": "HR-POL-003"
+    },
+    {
+        "id": "RET-010",
+        "question": "Hadiah dengan nilai berapa harus dilaporkan kepada HRD?",
+        "expected_document_id": "HR-POL-003"
+    },
+    {
+        "id": "RET-011",
+        "question": "Apa yang harus dilakukan jika memiliki hubungan pribadi dengan vendor?",
+        "expected_document_id": "HR-POL-003"
+    },
+    {
+        "id": "RET-012",
+        "question": "Bagaimana cara melaporkan pelanggaran kode etik?",
+        "expected_document_id": "HR-POL-003"
+    },
+    {
+        "id": "RET-NEG-001",
+        "question": "Di mana lokasi parkir kendaraan karyawan?",
+        "expected_document_id": null
+    },
+    {
+        "id": "RET-NEG-002",
+        "question": "Berapa besar tunjangan makan dan transportasi karyawan?",
+        "expected_document_id": null
+    },
+    {
+        "id": "RET-NEG-003",
+        "question": "Apa saja fasilitas asuransi kesehatan keluarga karyawan?",
+        "expected_document_id": null
+    }
+]

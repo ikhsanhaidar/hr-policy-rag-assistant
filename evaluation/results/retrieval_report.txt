@@ -1,0 +1,22 @@
+PASS RET-001 | expected=HR-POL-001 | rank=1 | returned=['HR-POL-001', 'HR-POL-001', 'HR-POL-001'] | 65.0 ms
+PASS RET-002 | expected=HR-POL-001 | rank=1 | returned=['HR-POL-001', 'HR-POL-001', 'HR-POL-001'] | 62.3 ms
+PASS RET-003 | expected=HR-POL-001 | rank=1 | returned=['HR-POL-001'] | 64.0 ms
+PASS RET-004 | expected=HR-POL-001 | rank=1 | returned=['HR-POL-001', 'HR-POL-001'] | 60.8 ms
+PASS RET-005 | expected=HR-POL-002 | rank=1 | returned=['HR-POL-002', 'HR-POL-002', 'HR-POL-002'] | 100.1 ms
+PASS RET-006 | expected=HR-POL-002 | rank=1 | returned=['HR-POL-002', 'HR-POL-002', 'HR-POL-002'] | 51.6 ms
+PASS RET-007 | expected=HR-POL-002 | rank=1 | returned=['HR-POL-002'] | 61.6 ms
+PASS RET-008 | expected=HR-POL-002 | rank=1 | returned=['HR-POL-002', 'HR-POL-002'] | 59.1 ms
+PASS RET-009 | expected=HR-POL-003 | rank=1 | returned=['HR-POL-003'] | 51.9 ms
+PASS RET-010 | expected=HR-POL-003 | rank=1 | returned=['HR-POL-003'] | 61.1 ms
+PASS RET-011 | expected=HR-POL-003 | rank=1 | returned=['HR-POL-003'] | 62.3 ms
+PASS RET-012 | expected=HR-POL-003 | rank=1 | returned=['HR-POL-003', 'HR-POL-003', 'HR-POL-003'] | 53.6 ms
+PASS RET-NEG-001 | negative | returned=[] | 55.1 ms
+PASS RET-NEG-002 | negative | returned=[] | 60.0 ms
+PASS RET-NEG-003 | negative | returned=[] | 54.2 ms
+
+Retrieval Evaluation Summary
+Positive cases          : 12
+Hit@3                   : 100.00%
+MRR                     : 1.0000
+Negative rejection rate : 100.00%
+Average latency         : 61.5 ms
