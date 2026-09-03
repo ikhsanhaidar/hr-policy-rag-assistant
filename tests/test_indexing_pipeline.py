@@ -5,16 +5,12 @@ from unittest.mock import Mock
 
 import pytest
 
-from app.ingestion.heading_chunker import HeadingChunker
 from app.ingestion.indexing_pipeline import PolicyIndexingPipeline
-from app.ingestion.markdown_loader import MarkdownDocumentLoader
-from app.retrieval.embedding_client import EmbeddingClient
-from app.retrieval.qdrant_store import QdrantVectorStore
 from app.schemas.document import ChunkMetadata, PolicyChunk
 
 
 def make_chunk() -> PolicyChunk:
-    """Create one policy chunk for pipeline testing."""
+    """Create one policy chunk for testing."""
 
     return PolicyChunk(
         content="Karyawan memperoleh 12 hari kerja cuti tahunan.",
@@ -35,10 +31,10 @@ def make_chunk() -> PolicyChunk:
 
 
 def test_pipeline_indexes_policy_chunks() -> None:
-    loader = Mock(spec=MarkdownDocumentLoader)
-    chunker = Mock(spec=HeadingChunker)
-    embedding_client = Mock(spec=EmbeddingClient)
-    vector_store = Mock(spec=QdrantVectorStore)
+    loader = Mock()
+    chunker = Mock()
+    embedding_client = Mock()
+    vector_store = Mock()
 
     chunk = make_chunk()
     vector = [1.0, 0.0, 0.0]
@@ -65,19 +61,21 @@ def test_pipeline_indexes_policy_chunks() -> None:
 
     embedding_client.embed_texts.assert_called_once_with(
         [
-            "Dokumen: Kebijakan Cuti\n"
-            "Bagian: Cuti Tahunan\n\n"
-            "Karyawan memperoleh 12 hari kerja cuti tahunan."
+            (
+                "Dokumen: Kebijakan Cuti\n"
+                "Bagian: Cuti Tahunan\n\n"
+                "Karyawan memperoleh 12 hari kerja cuti tahunan."
+            )
         ]
     )
     vector_store.upsert.assert_called_once_with([chunk], [vector])
 
 
-def test_pipeline_rejects_empty_chunk_result() -> None:
-    loader = Mock(spec=MarkdownDocumentLoader)
-    chunker = Mock(spec=HeadingChunker)
-    embedding_client = Mock(spec=EmbeddingClient)
-    vector_store = Mock(spec=QdrantVectorStore)
+def test_pipeline_rejects_empty_chunks() -> None:
+    loader = Mock()
+    chunker = Mock()
+    embedding_client = Mock()
+    vector_store = Mock()
 
     loader.load_directory.return_value = [object()]
     chunker.split_documents.return_value = []
