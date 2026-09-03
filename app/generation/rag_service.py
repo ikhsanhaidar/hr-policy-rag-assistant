@@ -99,13 +99,11 @@ class RAGService:
             metadata = result.chunk.metadata
 
             context_blocks.append(
-                (
-                    f"[S{rank}]\n"
-                    f"Dokumen: {metadata.title}\n"
-                    f"Document ID: {metadata.document_id}\n"
-                    f"Bagian: {metadata.section_title}\n"
-                    f"Isi:\n{result.chunk.content}"
-                )
+                f"[S{rank}]\n"
+                f"Dokumen: {metadata.title}\n"
+                f"Document ID: {metadata.document_id}\n"
+                f"Bagian: {metadata.section_title}\n"
+                f"Isi:\n{result.chunk.content}"
             )
 
         context = "\n\n".join(context_blocks)

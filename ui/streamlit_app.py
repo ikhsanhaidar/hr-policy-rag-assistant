@@ -54,13 +54,11 @@ def render_sources(
     with st.expander("Lihat sumber kebijakan"):
         for source in sources:
             st.markdown(
-                (
-                    f"**[S{source['rank']}] "
-                    f"{source['section_title']}**  \n"
-                    f"Document ID: `{source['document_id']}`  \n"
-                    f"Chunk ID: `{source['chunk_id']}`  \n"
-                    f"Similarity score: `{source['score']:.4f}`"
-                )
+                f"**[S{source['rank']}] "
+                f"{source['section_title']}**  \n"
+                f"Document ID: `{source['document_id']}`  \n"
+                f"Chunk ID: `{source['chunk_id']}`  \n"
+                f"Similarity score: `{source['score']:.4f}`"
             )
 
 
@@ -71,9 +69,7 @@ st.set_page_config(
 )
 
 st.title("📘 HR Policy RAG Assistant")
-st.caption(
-    "Asisten tanya jawab berbasis RAG untuk kebijakan HR sintetis."
-)
+st.caption("Asisten tanya jawab berbasis RAG untuk kebijakan HR sintetis.")
 
 with st.sidebar:
     st.header("Tentang sistem")
@@ -107,18 +103,14 @@ if "messages" not in st.session_state:
     st.session_state.messages = []
 
 if not st.session_state.messages:
-    st.info(
-        "Contoh: Berapa hari hak cuti tahunan karyawan?"
-    )
+    st.info("Contoh: Berapa hari hak cuti tahunan karyawan?")
 
 for message in st.session_state.messages:
     with st.chat_message(message["role"]):
         st.markdown(message["content"])
         render_sources(message.get("sources", []))
 
-question = st.chat_input(
-    "Tanyakan kebijakan cuti, kehadiran, atau kode etik..."
-)
+question = st.chat_input("Tanyakan kebijakan cuti, kehadiran, atau kode etik...")
 
 if question:
     user_message = {
@@ -133,9 +125,7 @@ if question:
 
     with st.chat_message("assistant"):
         try:
-            with st.spinner(
-                "Mencari kebijakan dan menyusun jawaban..."
-            ):
+            with st.spinner("Mencari kebijakan dan menyusun jawaban..."):
                 api_response = ask_api(question)
 
             answer = str(api_response["answer"])
