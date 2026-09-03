@@ -1,0 +1,43 @@
+"""FastAPI application entry point."""
+
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
+
+from fastapi import FastAPI
+
+from app.api.routes import router
+from app.generation.rag_service import RAGService
+
+
+def create_app(
+    rag_service: RAGService | None = None,
+) -> FastAPI:
+    """Create and configure the FastAPI application."""
+
+    @asynccontextmanager
+    async def lifespan(
+        application: FastAPI,
+    ) -> AsyncIterator[None]:
+        service = rag_service or RAGService()
+        application.state.rag_service = service
+
+        try:
+            yield
+        finally:
+            if rag_service is None:
+                service.close()
+
+    application = FastAPI(
+        title="HR Policy RAG Assistant",
+        description=(
+            "Grounded question-answering API for synthetic HR policy documents."
+        ),
+        version="0.1.0",
+        lifespan=lifespan,
+    )
+    application.include_router(router)
+
+    return application
+
+
+app = create_app()

@@ -1,0 +1,125 @@
+"""Tests for the HR policy RAG HTTP API."""
+
+from collections.abc import Iterator
+from unittest.mock import Mock
+
+import pytest
+from fastapi.testclient import TestClient
+
+from app.api.main import create_app
+from app.generation.rag_service import RAGService
+from app.schemas.rag import RAGResponse, SourceReference
+
+
+@pytest.fixture
+def rag_service() -> Mock:
+    """Provide a mocked RAG service."""
+
+    return Mock(spec=RAGService)
+
+
+@pytest.fixture
+def client(rag_service: Mock) -> Iterator[TestClient]:
+    """Provide an API client without external service calls."""
+
+    application = create_app(rag_service=rag_service)
+
+    with TestClient(application) as test_client:
+        yield test_client
+
+
+def test_health_endpoint(client: TestClient) -> None:
+    """Health endpoint should report a successful liveness status."""
+
+    response = client.get("/health")
+
+    assert response.status_code == 200
+    assert response.json() == {
+        "status": "ok",
+        "service": "hr-policy-rag-assistant",
+    }
+
+
+def test_ask_endpoint_returns_grounded_answer(
+    client: TestClient,
+    rag_service: Mock,
+) -> None:
+    """Ask endpoint should return the RAG service response."""
+
+    rag_service.answer.return_value = RAGResponse(
+        question="Berapa hari hak cuti tahunan?",
+        answer="Karyawan memperoleh 12 hari cuti tahunan [S1].",
+        context_found=True,
+        sources=[
+            SourceReference(
+                rank=1,
+                document_id="HR-POL-001",
+                title="Kebijakan Cuti dan Izin Karyawan",
+                section_title="3. Cuti Tahunan",
+                chunk_id="HR-POL-001-S03-P01",
+                score=0.70,
+            )
+        ],
+    )
+
+    response = client.post(
+        "/ask",
+        json={
+            "question": "  Berapa hari hak cuti tahunan?  ",
+        },
+    )
+
+    assert response.status_code == 200
+
+    response_data = response.json()
+
+    assert response_data["context_found"] is True
+    assert response_data["answer"].endswith("[S1].")
+    assert response_data["sources"][0]["document_id"] == "HR-POL-001"
+
+    rag_service.answer.assert_called_once_with(
+        question="Berapa hari hak cuti tahunan?",
+        top_k=3,
+        min_score=0.50,
+    )
+
+
+def test_ask_endpoint_rejects_blank_question(
+    client: TestClient,
+    rag_service: Mock,
+) -> None:
+    """Ask endpoint should reject a whitespace-only question."""
+
+    response = client.post(
+        "/ask",
+        json={"question": "   "},
+    )
+
+    assert response.status_code == 422
+    rag_service.answer.assert_not_called()
+
+
+@pytest.mark.parametrize(
+    "payload",
+    [
+        {
+            "question": "Berapa hak cuti?",
+            "top_k": 0,
+        },
+        {
+            "question": "Berapa hak cuti?",
+            "min_score": 1.1,
+        },
+    ],
+)
+def test_ask_endpoint_validates_retrieval_parameters(
+    client: TestClient,
+    rag_service: Mock,
+    payload: dict[str, object],
+) -> None:
+    """Ask endpoint should validate retrieval parameters."""
+
+    response = client.post("/ask", json=payload)
+
+    assert response.status_code == 422
+    rag_service.answer.assert_not_called()
