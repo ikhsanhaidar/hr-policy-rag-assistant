@@ -1,0 +1,24 @@
+PASS RAG-001 | context=True | source=True | keywords=2/2 | citation=True | 43783.9 ms
+  Answer: Karyawan memperoleh 12 hari kerja cuti tahunan setelah menyelesaikan masa kerja selama 12 bulan berturut-turut [S1]. Hak cuti tahunan dapat digunakan setelah memenuhi syarat tersebut, dengan mempertimbangkan kebutuhan operasional divisi [S1], [S3]. Sisa cuti tahunan maksimal 5 hari dapat dibawa ke tahun berikutnya, tetapi harus digunakan paling lambat tanggal 31 Maret [S2].
+PASS RAG-002 | context=True | source=True | keywords=2/2 | citation=True | 25376.5 ms
+  Answer: Karyawan dianggap terlambat jika melakukan check-in setelah pukul 09.00 tanpa persetujuan sebelumnya. Karyawan harus memberitahukan alasan keterlambatannya kepada atasan sebelum pukul 08.30. Tindak lanjut akan diberikan berdasarkan frekuensi keterlambatan, mulai dari sesi pembinaan hingga peringatan tertulis jika terjadi lima kali keterlambatan dalam satu bulan. Keterlambatan akibat keadaan darurat akan dievaluasi berdasarkan bukti dan penjelasan karyawan.
+
+Referensi: [S1]
+PASS RAG-003 | context=True | source=True | keywords=2/2 | citation=True | 19456.8 ms
+  Answer: Karyawan boleh bekerja jarak jauh maksimal dua hari dalam seminggu. Jadwal pekerjaan jarak jauh harus mendapat persetujuan atasan. [S1]
+PASS RAG-004 | context=True | source=True | keywords=2/2 | citation=True | 12239.5 ms
+  Answer: Karyawan tidak boleh menerima uang tunai dari vendor berdasarkan kebijakan yang tercantum di Kebijakan Kode Etik dan Disiplin Karyawan [S1], bagian 8. Hadiah dan Gratifikasi.
+PASS RAG-NEG-001 | context=True | source=True | keywords=0/0 | citation=True | 64.6 ms
+  Answer: Maaf, informasi tersebut tidak ditemukan dalam dokumen kebijakan HR yang tersedia.
+PASS RAG-NEG-002 | context=True | source=True | keywords=0/0 | citation=True | 75.3 ms
+  Answer: Maaf, informasi tersebut tidak ditemukan dalam dokumen kebijakan HR yang tersedia.
+
+RAG Evaluation Summary
+Case pass rate           : 100.00%
+Context decision accuracy: 100.00%
+Source accuracy          : 100.00%
+Keyword correctness      : 100.00%
+Citation compliance      : 100.00%
+Negative rejection rate  : 100.00%
+Average positive latency : 25214.2 ms
+Average negative latency : 69.9 ms

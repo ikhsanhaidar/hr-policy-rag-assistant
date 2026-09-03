@@ -1,0 +1,56 @@
+[
+    {
+        "id": "RAG-001",
+        "question": "Berapa hari hak cuti tahunan dan kapan karyawan dapat menggunakannya?",
+        "expected_context_found": true,
+        "expected_document_id": "HR-POL-001",
+        "required_keywords": [
+            "12 hari",
+            "12 bulan"
+        ]
+    },
+    {
+        "id": "RAG-002",
+        "question": "Kapan karyawan dianggap terlambat dan apa yang harus dilakukannya?",
+        "expected_context_found": true,
+        "expected_document_id": "HR-POL-002",
+        "required_keywords": [
+            "09.00",
+            "08.30"
+        ]
+    },
+    {
+        "id": "RAG-003",
+        "question": "Berapa hari dalam seminggu karyawan boleh bekerja jarak jauh dan apakah perlu persetujuan?",
+        "expected_context_found": true,
+        "expected_document_id": "HR-POL-002",
+        "required_keywords": [
+            "dua hari",
+            "persetujuan"
+        ]
+    },
+    {
+        "id": "RAG-004",
+        "question": "Apakah karyawan boleh menerima uang tunai dari vendor?",
+        "expected_context_found": true,
+        "expected_document_id": "HR-POL-003",
+        "required_keywords": [
+            "tidak boleh",
+            "uang tunai"
+        ]
+    },
+    {
+        "id": "RAG-NEG-001",
+        "question": "Di mana lokasi parkir kendaraan karyawan?",
+        "expected_context_found": false,
+        "expected_document_id": null,
+        "required_keywords": []
+    },
+    {
+        "id": "RAG-NEG-002",
+        "question": "Berapa besar tunjangan makan dan transportasi karyawan?",
+        "expected_context_found": false,
+        "expected_document_id": null,
+        "required_keywords": []
+    }
+]
