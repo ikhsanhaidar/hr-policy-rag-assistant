@@ -3,7 +3,6 @@
 import json
 import logging
 from collections.abc import Iterator
-from itertools import chain
 from typing import Annotated
 
 from fastapi import APIRouter, Depends
@@ -34,11 +33,12 @@ def format_sse(name: str, data: dict) -> str:
 
 
 def stream_events(
-    events: Iterator[StreamEvent], request_id: str | None
+    first: StreamEvent, events: Iterator[StreamEvent], request_id: str | None
 ) -> Iterator[str]:
     """Yield SSE frames, turning a mid-stream dependency failure into an error event."""
 
     try:
+        yield format_sse(first.name, first.data)
         for event in events:
             yield format_sse(event.name, event.data)
     except DependencyUnavailableError as error:
@@ -56,6 +56,8 @@ def stream_events(
             "error",
             {"detail": error.public_message, "request_id": request_id},
         )
+    finally:
+        events.close()
 
 
 @router.get(
@@ -136,7 +138,7 @@ def ask_policy_stream(
     )
     first = next(events)
     return StreamingResponse(
-        stream_events(chain([first], events), request_id_var.get()),
+        stream_events(first, events, request_id_var.get()),
         media_type="text/event-stream",
         headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
     )

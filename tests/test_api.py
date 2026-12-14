@@ -11,6 +11,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app.api.main import create_app
+from app.api.routes import stream_events
 from app.generation.ollama_client import OllamaClientError
 from app.generation.rag_service import RAGService
 from app.retrieval.qdrant_store import IndexNotReadyError
@@ -278,12 +279,16 @@ def parse_sse(text: str) -> list[tuple[str, dict]]:
     return events
 
 
+def event_stream(events: list[StreamEvent]) -> Iterator[StreamEvent]:
+    yield from events
+
+
 def test_ask_stream_emits_events_in_order(
     client: TestClient, rag_service: Mock
 ) -> None:
     """The stream should emit sources, tokens and done as SSE events."""
 
-    rag_service.answer_stream.return_value = iter(
+    rag_service.answer_stream.return_value = event_stream(
         [
             StreamEvent(name="sources", data={"sources": []}),
             StreamEvent(name="token", data={"text": "Cuti 12 hari"}),
@@ -333,6 +338,45 @@ def test_ask_stream_emits_error_event_mid_stream(
     assert events[-1][1]["detail"] == "Layanan model bahasa sedang tidak tersedia."
     assert events[-1][1]["request_id"] == response.headers["X-Request-ID"]
     assert "10.0.0.1" not in response.text
+
+
+def test_ask_stream_abstention_has_no_token_events(
+    client: TestClient, rag_service: Mock
+) -> None:
+    """An abstention should stream sources and done without any token."""
+
+    rag_service.answer_stream.return_value = event_stream(
+        [
+            StreamEvent(name="sources", data={"sources": []}),
+            StreamEvent(name="done", data={"context_found": False}),
+        ]
+    )
+
+    response = client.post("/ask/stream", json={"question": "Apa kabar?"})
+
+    assert [name for name, _ in parse_sse(response.text)] == ["sources", "done"]
+
+
+def test_stream_events_closes_upstream_on_early_termination() -> None:
+    """Closing the SSE iterator early should close the upstream generator."""
+
+    closed = []
+
+    def upstream() -> Iterator[StreamEvent]:
+        try:
+            yield StreamEvent(name="token", data={"text": "a"})
+            yield StreamEvent(name="token", data={"text": "b"})
+        except GeneratorExit:
+            closed.append(True)
+            raise
+
+    events = upstream()
+    frames = stream_events(next(events), events, "rid")
+    next(frames)
+    next(frames)
+    frames.close()
+
+    assert closed == [True]
 
 
 def make_report(ready: bool) -> ReadinessResponse:
