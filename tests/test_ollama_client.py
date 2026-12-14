@@ -95,3 +95,30 @@ def test_generate_stream_wraps_timeout_during_iteration() -> None:
     assert next(stream) == "a"
     with pytest.raises(OllamaClientError):
         next(stream)
+
+
+def test_list_models_uses_short_probe_timeout() -> None:
+    """The readiness probe is bounded while generation keeps the long timeout."""
+    timeouts: dict[str, dict] = {}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        timeouts[request.url.path] = request.extensions["timeout"]
+        if request.url.path == "/api/tags":
+            return httpx.Response(200, json={"models": []})
+        return httpx.Response(200, content=_ndjson('{"response":"a","done":true}'))
+
+    settings = Settings(
+        ollama_base_url="http://ollama.test", ollama_timeout_seconds=300
+    )
+    http_client = httpx.Client(
+        base_url="http://ollama.test",
+        transport=httpx.MockTransport(handler),
+        timeout=settings.ollama_timeout_seconds,
+    )
+    client = OllamaClient(settings=settings, http_client=http_client)
+
+    client.list_models()
+    list(client.generate_stream("halo"))
+
+    assert timeouts["/api/tags"]["read"] == 5.0
+    assert timeouts["/api/generate"]["read"] == 300

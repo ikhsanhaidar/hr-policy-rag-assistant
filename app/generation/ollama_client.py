@@ -12,6 +12,8 @@ import httpx
 from app.core.config import Settings, get_settings
 from app.core.errors import DependencyUnavailableError
 
+PROBE_TIMEOUT_SECONDS = 5.0
+
 
 class OllamaClientError(DependencyUnavailableError):
     """Raised when communication with Ollama fails."""
@@ -52,7 +54,7 @@ class OllamaClient:
 
     def list_models(self) -> list[str]:
         """Return the names of models available in Ollama."""
-        payload = self._request("GET", "/api/tags")
+        payload = self._request("GET", "/api/tags", timeout=PROBE_TIMEOUT_SECONDS)
         models = payload.get("models", [])
 
         return [
@@ -125,6 +127,7 @@ class OllamaClient:
         method: str,
         endpoint: str,
         json_payload: dict[str, Any] | None = None,
+        timeout: float | httpx.Timeout | None = None,
     ) -> dict[str, Any]:
         """Send an HTTP request and return its JSON response."""
         try:
@@ -132,6 +135,7 @@ class OllamaClient:
                 method,
                 endpoint,
                 json=json_payload,
+                timeout=timeout if timeout is not None else httpx.USE_CLIENT_DEFAULT,
             )
             response.raise_for_status()
         except httpx.HTTPError as error:
