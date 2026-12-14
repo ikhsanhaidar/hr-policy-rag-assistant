@@ -224,6 +224,71 @@ adds production robustness.
   quality moves to `v0.3.0`.
 - `.env.example`: new settings.
 
+## Part 3 — Interface redesign (added 2026-12-15 at the owner's request)
+
+### Shortcomings found in the current UI
+
+| # | Shortcoming | Effect on the person asking |
+|---|---|---|
+| 1 | Sidebar shows hard-coded "100%" metrics and the internal pipeline (EmbeddingGemma, Qdrant) | Employees see developer trivia and figures that are not live |
+| 2 | Sources show chunk ID and raw similarity score, but not the policy text | The answer cannot be checked against the policy it cites |
+| 3 | Sources sit in a collapsed expander; `[S1]` in the answer has no visible link to a named document | Citations look decorative |
+| 4 | "Not found" answers look identical to real answers | People cannot tell an abstention from an answer, and get no next step |
+| 5 | Chat input stays enabled while generating; a second question interrupts the first and leaves an unanswered message (visible in `docs/images/ui-demo.png`) | Lost questions |
+| 6 | 25-second spinner with no streaming | The app looks frozen |
+| 7 | Emoji as logo/page icon, default Streamlit red, "Deploy" toolbar visible | Reads as an unbranded prototype |
+| 8 | Empty state is one grey hint line | First-time users do not know the scope (three policies) |
+| 9 | Errors say "Status HTTP: 500" or name a hard-coded port | No cause, no next step, no reference for support |
+| 10 | No statement of which documents and versions the assistant covers | HR answers without a version are not trustworthy |
+
+### Direction
+
+- Stays on Streamlit (existing stack; a separate frontend is out of scope).
+- Audience: employees asking about their own policies, in Indonesian. The
+  screen's one job is "get a trustworthy answer and see where it comes from".
+- Style: restrained Swiss/minimal, navy as the single accent, light and dark
+  themes both defined and following the OS setting. Streamlit's bundled
+  Source Sans is kept: the app is local-first, so no Google Fonts CDN.
+- Palette (all text pairs checked, WCAG AA):
+
+  | Token | Light | Dark |
+  |---|---|---|
+  | background | `#F7F8FA` | `#0F172A` |
+  | secondary background | `#EEF1F5` | `#192134` |
+  | text | `#1B2430` (14.7:1) | `#E6EAF0` (14.8:1) |
+  | primary | `#1E3A5F` (white on it 11.5:1) | `#8FB3E0` (7.4:1 on secondary) |
+  | muted text | `#5B6675` (5.5:1) | `#94A3B8` (6.3:1) |
+
+### Behaviour
+
+- Header: "Asisten Kebijakan HR", one caption line stating that answers come
+  from internal policy documents with sources, and that official decisions
+  should be confirmed with HR. No emoji.
+- Empty state: one sentence of scope plus three example-question buttons, one
+  per policy; clicking sends that question.
+- Chat input uses `submit_mode="disable"` while an answer is being produced.
+- Streaming: a status line ("Mencari di dokumen kebijakan…") until the
+  `sources` event arrives, then tokens render as they arrive.
+- Sources under every answer, not collapsed by default as a group: each cited
+  source is a row "[S1] Document title — Section", expandable to show the
+  policy excerpt, with document ID and score as a small caption. Retrieved but
+  uncited sources go into one collapsed "Sumber lain yang ditemukan" group.
+- Abstention renders as an info state with a next step (rephrase with a
+  topic, or contact HR), visibly different from an answer.
+- Errors show the API's safe message plus "Kode referensi: <request_id>".
+- Sidebar: "Dokumen kebijakan" (title, ID, version, effective date from a new
+  `GET /documents`), "Status layanan" from `/ready` in words, not colour alone,
+  and a "Percakapan baru" button. Pipeline description and metrics removed
+  (they live in the README).
+- Avatars use Material icons, not the default emoji faces.
+- Streamlit toolbar set to minimal; usage statistics collection off.
+
+### API additions this requires
+
+- `SourceReference.excerpt: str` (the chunk text) — additive.
+- `GET /documents` → list of `{document_id, title, version, effective_date}`
+  read from the index; 503 when the index is missing.
+
 ## Implementation standards
 
 - Comment hygiene per the antislop-code rules: no comments restating code.
