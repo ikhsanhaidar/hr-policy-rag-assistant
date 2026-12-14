@@ -1,5 +1,6 @@
 """Tests for the HR policy RAG HTTP API."""
 
+import json
 import logging
 import re
 from collections.abc import Iterator
@@ -14,7 +15,7 @@ from app.generation.ollama_client import OllamaClientError
 from app.generation.rag_service import RAGService
 from app.retrieval.qdrant_store import IndexNotReadyError
 from app.schemas.api import ComponentCheck, DocumentSummary, ReadinessResponse
-from app.schemas.rag import RAGResponse, SourceReference
+from app.schemas.rag import RAGResponse, SourceReference, StreamEvent
 
 
 @pytest.fixture
@@ -262,6 +263,76 @@ def test_ask_returns_503_when_index_missing(
     assert response.json()["detail"] == (
         "Indeks kebijakan belum dibangun. Jalankan proses indexing terlebih dahulu."
     )
+
+
+def parse_sse(text: str) -> list[tuple[str, dict]]:
+    events = []
+    for block in text.strip().split("\n\n"):
+        name_line, data_line = block.split("\n")
+        events.append(
+            (
+                name_line.removeprefix("event: "),
+                json.loads(data_line.removeprefix("data: ")),
+            )
+        )
+    return events
+
+
+def test_ask_stream_emits_events_in_order(
+    client: TestClient, rag_service: Mock
+) -> None:
+    """The stream should emit sources, tokens and done as SSE events."""
+
+    rag_service.answer_stream.return_value = iter(
+        [
+            StreamEvent(name="sources", data={"sources": []}),
+            StreamEvent(name="token", data={"text": "Cuti 12 hari"}),
+            StreamEvent(name="done", data={"answer": "Cuti 12 hari"}),
+        ]
+    )
+
+    response = client.post("/ask/stream", json={"question": "Berapa hak cuti?"})
+
+    assert response.status_code == 200
+    assert response.headers["content-type"].startswith("text/event-stream")
+    assert response.headers["cache-control"] == "no-cache"
+    events = parse_sse(response.text)
+    assert [name for name, _ in events] == ["sources", "token", "done"]
+    assert events[1][1] == {"text": "Cuti 12 hari"}
+
+
+def test_ask_stream_returns_503_before_first_event(
+    client: TestClient, rag_service: Mock
+) -> None:
+    """A retrieval failure should be a normal 503 JSON response."""
+
+    rag_service.answer_stream.side_effect = IndexNotReadyError("x")
+
+    response = client.post("/ask/stream", json={"question": "Berapa hak cuti?"})
+
+    assert response.status_code == 503
+    assert response.json()["request_id"] == response.headers["X-Request-ID"]
+
+
+def test_ask_stream_emits_error_event_mid_stream(
+    client: TestClient, rag_service: Mock
+) -> None:
+    """A failure after the first event should end the stream with an error event."""
+
+    def failing_stream() -> Iterator[StreamEvent]:
+        yield StreamEvent(name="sources", data={"sources": []})
+        raise OllamaClientError("connect refused http://10.0.0.1")
+
+    rag_service.answer_stream.return_value = failing_stream()
+
+    response = client.post("/ask/stream", json={"question": "Berapa hak cuti?"})
+
+    assert response.status_code == 200
+    events = parse_sse(response.text)
+    assert [name for name, _ in events] == ["sources", "error"]
+    assert events[-1][1]["detail"] == "Layanan model bahasa sedang tidak tersedia."
+    assert events[-1][1]["request_id"] == response.headers["X-Request-ID"]
+    assert "10.0.0.1" not in response.text
 
 
 def make_report(ready: bool) -> ReadinessResponse:
