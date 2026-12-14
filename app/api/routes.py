@@ -35,7 +35,7 @@ def format_sse(name: str, data: dict) -> str:
 def stream_events(
     first: StreamEvent, events: Iterator[StreamEvent], request_id: str | None
 ) -> Iterator[str]:
-    """Yield SSE frames, turning a mid-stream dependency failure into an error event."""
+    """Yield SSE frames, turning a mid-stream failure into an error event."""
 
     try:
         yield format_sse(first.name, first.data)
@@ -55,6 +55,15 @@ def stream_events(
         yield format_sse(
             "error",
             {"detail": error.public_message, "request_id": request_id},
+        )
+    except Exception:
+        logger.exception(
+            "stream_failed",
+            extra={"fields": {"path": "/ask/stream"}},
+        )
+        yield format_sse(
+            "error",
+            {"detail": "Terjadi kesalahan internal.", "request_id": request_id},
         )
     finally:
         events.close()

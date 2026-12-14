@@ -449,3 +449,30 @@ def test_documents_endpoint_returns_503_when_index_missing(
 
     assert response.status_code == 503
     assert response.json()["detail"].startswith("Indeks kebijakan belum dibangun")
+
+
+def test_ask_stream_unexpected_error_mid_stream_emits_error_event(
+    client: TestClient,
+    rag_service: Mock,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """A non-dependency failure should end the stream with a generic error event."""
+
+    def broken_stream() -> Iterator[StreamEvent]:
+        yield StreamEvent(name="sources", data={"sources": []})
+        raise RuntimeError("secret question text")
+
+    rag_service.answer_stream.return_value = broken_stream()
+
+    with caplog.at_level(logging.ERROR):
+        response = client.post("/ask/stream", json={"question": "Berapa hak cuti?"})
+
+    assert response.status_code == 200
+    events = parse_sse(response.text)
+    assert [name for name, _ in events] == ["sources", "error"]
+    assert events[-1][1] == {
+        "detail": "Terjadi kesalahan internal.",
+        "request_id": response.headers["X-Request-ID"],
+    }
+    assert "secret question text" not in response.text
+    assert any(r.getMessage() == "stream_failed" for r in caplog.records)
