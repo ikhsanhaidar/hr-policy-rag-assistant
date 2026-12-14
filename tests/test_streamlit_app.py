@@ -69,6 +69,29 @@ def test_sidebar_lists_documents(monkeypatch):
     )
 
 
+@pytest.mark.parametrize(
+    ("effective_date", "expected"),
+    [("2026-08-17", "17 Agu 2026"), ("2026-05-01", "01 Mei 2026")],
+)
+def test_sidebar_effective_date_uses_indonesian_month(
+    monkeypatch, effective_date, expected
+):
+    document = {
+        "document_id": "hr-leave-001",
+        "title": "Kebijakan Cuti Karyawan",
+        "version": "1.0",
+        "effective_date": effective_date,
+    }
+    monkeypatch.setattr(PolicyApiClient, "list_documents", lambda self: [document])
+
+    at = run_app()
+
+    assert not at.exception
+    assert f"hr-leave-001 · versi 1.0 · berlaku {expected}" in [
+        caption.value for caption in at.sidebar.caption
+    ]
+
+
 def test_unreachable_api_shows_message(monkeypatch):
     def unreachable(self, *args):
         raise ApiError("Layanan API tidak dapat dihubungi di http://x.", None)

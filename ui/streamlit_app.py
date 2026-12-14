@@ -25,6 +25,20 @@ ABSTENTION_HINT = (
     "Coba tulis ulang dengan menyebut topiknya, misalnya cuti, keterlambatan, "
     "atau hadiah dari vendor. Jika tetap tidak ditemukan, hubungi tim HR."
 )
+MONTH_ABBREVIATIONS = (
+    "Jan",
+    "Feb",
+    "Mar",
+    "Apr",
+    "Mei",
+    "Jun",
+    "Jul",
+    "Agu",
+    "Sep",
+    "Okt",
+    "Nov",
+    "Des",
+)
 
 
 @st.cache_data(ttl=60, show_spinner=False)
@@ -57,6 +71,12 @@ def ask_example(question: str) -> None:
     st.session_state.pending_question = question
 
 
+def format_effective_date(value: str) -> str:
+    """Format an ISO date with an Indonesian month abbreviation."""
+    day = date.fromisoformat(value)
+    return f"{day.day:02d} {MONTH_ABBREVIATIONS[day.month - 1]} {day.year}"
+
+
 def render_documents() -> None:
     """List the policy documents the assistant answers from."""
     st.subheader("Dokumen kebijakan")
@@ -71,11 +91,10 @@ def render_documents() -> None:
         return
 
     for document in documents:
-        effective_date = date.fromisoformat(document["effective_date"])
         st.markdown(f"**{document['title']}**")
         st.caption(
             f"{document['document_id']} · versi {document['version']} · "
-            f"berlaku {effective_date:%d %b %Y}"
+            f"berlaku {format_effective_date(document['effective_date'])}"
         )
 
 
