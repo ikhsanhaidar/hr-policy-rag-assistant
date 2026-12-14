@@ -193,3 +193,94 @@ def test_mid_stream_error_keeps_partial_text_after_rerun(monkeypatch):
         assert "Kode referensi: req-123" in [c.value for c in at.main.caption]
         assert [m.value.strip() for m in at.main.markdown].count("Hak cuti") == 1
         at.run()
+
+
+def stream_cited_none(self, question):
+    sources = [make_source(1, cited=False), make_source(2, cited=False)]
+    yield SseEvent("sources", {"sources": sources})
+    yield SseEvent(
+        "done",
+        {
+            "question": question,
+            "answer": "Jawaban tanpa penanda.",
+            "context_found": True,
+            "sources": sources,
+        },
+    )
+
+
+def test_uncited_answer_labels_sources_neutrally(monkeypatch):
+    monkeypatch.setattr(PolicyApiClient, "stream_answer", stream_cited_none)
+
+    at = run_app()
+    at.main.button[0].click().run()
+
+    assert not at.exception
+    assert [expander.label for expander in at.expander] == ["Sumber yang ditemukan"]
+
+
+def test_status_panel_uses_plain_component_names(monkeypatch):
+    not_ready = {
+        "status": "not_ready",
+        "checks": {
+            "ollama": {"ok": False, "detail": "Tidak dapat dihubungi"},
+            "qdrant": {"ok": False, "detail": "Koleksi kosong"},
+            "cache": {"ok": False, "detail": "Penuh"},
+        },
+    }
+    monkeypatch.setattr(PolicyApiClient, "get_readiness", lambda self: not_ready)
+
+    at = run_app()
+
+    warning = at.sidebar.warning[0].value
+    assert "Model bahasa: Tidak dapat dihubungi" in warning
+    assert "Indeks kebijakan: Koleksi kosong" in warning
+    assert "cache: Penuh" in warning
+    assert "ollama" not in warning
+    assert "qdrant" not in warning
+
+
+def test_orphan_user_message_gets_an_error_reply():
+    at = AppTest.from_file(APP_PATH, default_timeout=10)
+    at.session_state["messages"] = [{"role": "user", "content": "Berapa cuti?"}]
+    at.run()
+
+    assert not at.exception
+    assert [m["role"] for m in at.session_state["messages"]] == ["user", "assistant"]
+    assert (
+        at.error[0].value == "Jawaban terhenti sebelum selesai. Kirim ulang pertanyaan."
+    )
+
+    at.run()
+
+    assert len(at.session_state["messages"]) == 2
+
+
+def test_controls_are_disabled_while_an_example_is_answered(monkeypatch):
+    chat_input_calls = []
+    original = st.chat_input
+
+    def spy(*args, **kwargs):
+        chat_input_calls.append(kwargs.get("disabled"))
+        return original(*args, **kwargs)
+
+    monkeypatch.setattr(st, "chat_input", spy)
+
+    def stream_answer(self, question):
+        yield SseEvent("sources", {"sources": []})
+        yield SseEvent(
+            "done",
+            {"answer": "x", "context_found": False, "sources": []},
+        )
+
+    monkeypatch.setattr(PolicyApiClient, "stream_answer", stream_answer)
+
+    at = run_app()
+    assert chat_input_calls[-1] is False
+    at.main.button[0].click().run()
+
+    assert not at.exception
+    assert True in chat_input_calls
+    assert chat_input_calls[-1] is False
+    assert all(not button.disabled for button in at.sidebar.button)
+    assert len(at.session_state["messages"]) == 2

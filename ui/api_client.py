@@ -12,6 +12,7 @@ import httpx
 
 DEFAULT_TIMEOUT_SECONDS = 10.0
 STREAM_READ_TIMEOUT_SECONDS = 300.0
+READINESS_TIMEOUT_SECONDS = 30.0
 REQUEST_ID_HEADER = "X-Request-ID"
 
 
@@ -121,7 +122,12 @@ class PolicyApiClient:
 
     def get_readiness(self) -> dict[str, Any]:
         """Return the readiness report for both ready and not-ready states."""
-        response = self._request("GET", "/ready", allowed_statuses={503})
+        response = self._request(
+            "GET",
+            "/ready",
+            allowed_statuses={503},
+            timeout=READINESS_TIMEOUT_SECONDS,
+        )
         return self._json(response)
 
     def list_documents(self) -> list[dict[str, Any]]:
@@ -133,9 +139,14 @@ class PolicyApiClient:
         method: str,
         path: str,
         allowed_statuses: set[int] | None = None,
+        timeout: float | None = None,
     ) -> httpx.Response:
         try:
-            response = self._client.request(method, path)
+            response = self._client.request(
+                method,
+                path,
+                timeout=timeout if timeout is not None else httpx.USE_CLIENT_DEFAULT,
+            )
         except httpx.TransportError as error:
             raise self._unreachable_error() from error
 

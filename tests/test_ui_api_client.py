@@ -182,3 +182,15 @@ def test_malformed_json_raises_api_error_with_request_id():
             call()
         assert exc_info.value.message == "Respons API tidak valid."
         assert exc_info.value.request_id == "r1"
+
+
+def test_get_readiness_waits_longer_than_the_api_worst_case():
+    seen = {}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen["timeout"] = request.extensions["timeout"]
+        return httpx.Response(200, json={"status": "ready", "checks": {}})
+
+    make_client(handler).get_readiness()
+
+    assert seen["timeout"]["read"] >= 30

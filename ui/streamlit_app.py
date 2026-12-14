@@ -21,6 +21,8 @@ EXAMPLE_QUESTIONS = (
     "Kapan karyawan dianggap terlambat?",
     "Apakah karyawan boleh menerima hadiah dari vendor?",
 )
+CHECK_LABELS = {"ollama": "Model bahasa", "qdrant": "Indeks kebijakan"}
+INTERRUPTED_MESSAGE = "Jawaban terhenti sebelum selesai. Kirim ulang pertanyaan."
 ABSTENTION_HINT = (
     "Coba tulis ulang dengan menyebut topiknya, misalnya cuti, keterlambatan, "
     "atau hadiah dari vendor. Jika tetap tidak ditemukan, hubungi tim HR."
@@ -98,7 +100,7 @@ def render_documents() -> None:
         )
 
 
-def render_service_status() -> None:
+def render_service_status(busy: bool) -> None:
     """Describe in words whether the API and its dependencies are ready."""
     st.subheader("Status layanan")
 
@@ -111,25 +113,31 @@ def render_service_status() -> None:
             st.success("Semua layanan siap.")
         else:
             failing = [
-                f"{name}: {check.get('detail', '')}"
+                f"{CHECK_LABELS.get(name, name)}: {check.get('detail', '')}"
                 for name, check in readiness.get("checks", {}).items()
                 if not check.get("ok")
             ]
             st.warning("  \n".join(failing) or "Layanan belum siap.")
 
-    st.button("Periksa ulang", on_click=clear_caches, width="stretch")
+    st.button(
+        "Periksa ulang",
+        on_click=clear_caches,
+        width="stretch",
+        disabled=busy,
+    )
 
 
-def render_sidebar() -> None:
+def render_sidebar(busy: bool) -> None:
     """Render documents, service status and the conversation reset."""
     with st.sidebar:
         st.button(
             "Percakapan baru",
             on_click=start_new_conversation,
             width="stretch",
+            disabled=busy,
         )
         render_documents()
-        render_service_status()
+        render_service_status(busy)
 
 
 def render_source_body(source: dict[str, Any]) -> None:
@@ -147,13 +155,14 @@ def render_sources(sources: list[dict[str, Any]]) -> None:
     """Show cited sources as rows and group the uncited ones."""
     cited = [source for source in sources if source.get("cited")]
     uncited = [source for source in sources if not source.get("cited")]
+    uncited_label = "Sumber lain yang ditemukan" if cited else "Sumber yang ditemukan"
 
     for source in cited:
         with st.expander(source_label(source)):
             render_source_body(source)
 
     if uncited:
-        with st.expander("Sumber lain yang ditemukan"):
+        with st.expander(uncited_label):
             for source in uncited:
                 st.markdown(f"**{source_label(source)}**")
                 render_source_body(source)
@@ -238,6 +247,23 @@ def stream_reply(question: str) -> dict[str, Any]:
     return reply
 
 
+def heal_interrupted_conversation() -> None:
+    """Answer a trailing user message that never got a reply."""
+    messages = st.session_state.messages
+
+    if messages and messages[-1]["role"] == "user":
+        messages.append(
+            {
+                "role": "assistant",
+                "content": "",
+                "context_found": False,
+                "sources": [],
+                "error": INTERRUPTED_MESSAGE,
+                "request_id": None,
+            }
+        )
+
+
 st.set_page_config(
     page_title="Asisten Kebijakan HR",
     page_icon=":material/menu_book:",
@@ -247,20 +273,25 @@ st.set_page_config(
 if "messages" not in st.session_state:
     st.session_state.messages = []
 
-render_sidebar()
+pending_question = st.session_state.pop("pending_question", None)
+typed_question = st.chat_input(
+    "Tulis pertanyaan tentang kebijakan HR…",
+    submit_mode="disable",
+    max_chars=500,
+    disabled=pending_question is not None,
+)
+question = typed_question or pending_question
+
+if not question:
+    heal_interrupted_conversation()
+
+render_sidebar(busy=bool(question))
 
 st.title("Asisten Kebijakan HR")
 st.caption(
     "Jawaban disusun dari dokumen kebijakan internal dan selalu menyertakan "
     "sumbernya. Untuk keputusan resmi, konfirmasi ke tim HR."
 )
-
-typed_question = st.chat_input(
-    "Tulis pertanyaan tentang kebijakan HR…",
-    submit_mode="disable",
-    max_chars=500,
-)
-question = typed_question or st.session_state.pop("pending_question", None)
 
 if question:
     st.session_state.messages.append({"role": "user", "content": question})
@@ -276,3 +307,4 @@ for stored_message in st.session_state.messages:
 if question:
     with st.chat_message("assistant", avatar=ASSISTANT_AVATAR):
         st.session_state.messages.append(stream_reply(question))
+    st.rerun()
