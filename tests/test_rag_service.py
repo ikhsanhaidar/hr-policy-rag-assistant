@@ -2,16 +2,19 @@
 
 import logging
 from datetime import date
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
 import pytest
 
+from app.core.config import Settings
+from app.core.errors import DependencyUnavailableError
 from app.generation.ollama_client import OllamaClient, OllamaClientError
 from app.generation.rag_service import (
     NO_CONTEXT_ANSWER,
     RAGService,
 )
 from app.retrieval.policy_retriever import PolicyRetriever
+from app.retrieval.qdrant_store import IndexNotReadyError, QdrantVectorStore
 from app.schemas.document import ChunkMetadata, PolicyChunk
 from app.schemas.retrieval import SearchResult
 
@@ -256,3 +259,102 @@ def test_mid_stream_error_propagates_unchanged() -> None:
     with pytest.raises(OllamaClientError) as raised:
         next(stream)
     assert raised.value is error
+
+
+def make_readiness_service() -> tuple[RAGService, Mock, Mock]:
+    """Build a service with mocked dependencies for readiness checks."""
+    retriever = Mock(spec=PolicyRetriever)
+    retriever.vector_store = Mock(spec=QdrantVectorStore)
+    retriever.vector_store.count.return_value = 5
+    llm_client = Mock(spec=OllamaClient)
+    llm_client.list_models.return_value = ["qwen2.5:latest", "embeddinggemma:latest"]
+    service = RAGService(
+        retriever=retriever,
+        llm_client=llm_client,
+        settings=Settings(ollama_base_url="http://x"),
+    )
+    return service, retriever.vector_store, llm_client
+
+
+def test_readiness_ready_when_all_ok() -> None:
+    service, _, _ = make_readiness_service()
+
+    report = service.check_readiness()
+
+    assert report.status == "ready"
+    assert report.checks["ollama"].ok is True
+    assert report.checks["qdrant"].ok is True
+
+
+def test_readiness_reports_missing_model() -> None:
+    service, _, llm_client = make_readiness_service()
+    llm_client.list_models.return_value = ["qwen2.5:latest"]
+
+    report = service.check_readiness()
+
+    assert report.status == "not_ready"
+    assert report.checks["ollama"].ok is False
+    assert "embeddinggemma:latest" in report.checks["ollama"].detail
+
+
+def test_readiness_reports_empty_collection() -> None:
+    service, store, _ = make_readiness_service()
+    store.count.return_value = 0
+
+    report = service.check_readiness()
+
+    assert report.status == "not_ready"
+    assert report.checks["qdrant"].detail == "Koleksi kosong"
+
+
+def test_readiness_reports_missing_collection() -> None:
+    service, store, _ = make_readiness_service()
+    store.count.side_effect = IndexNotReadyError("missing")
+
+    report = service.check_readiness()
+
+    assert report.checks["qdrant"].ok is False
+    assert report.checks["qdrant"].detail == "Koleksi belum dibuat"
+
+
+def test_readiness_reports_qdrant_unreachable() -> None:
+    service, store, _ = make_readiness_service()
+    store.count.side_effect = DependencyUnavailableError("down")
+
+    report = service.check_readiness()
+
+    assert report.checks["qdrant"].detail == "Tidak dapat dihubungi"
+
+
+def test_readiness_survives_ollama_down() -> None:
+    service, _, llm_client = make_readiness_service()
+    llm_client.list_models.side_effect = OllamaClientError("x")
+
+    report = service.check_readiness()
+
+    assert report.status == "not_ready"
+    assert report.checks["ollama"].ok is False
+    assert report.checks["ollama"].detail == "Tidak dapat dihubungi"
+
+
+def test_list_documents_maps_metadata_to_summaries() -> None:
+    service, store, _ = make_readiness_service()
+    chunk = make_search_result().chunk.metadata
+    store.list_documents.return_value = [chunk]
+
+    documents = service.list_documents()
+
+    assert len(documents) == 1
+    assert documents[0].document_id == chunk.document_id
+    assert documents[0].effective_date == chunk.effective_date
+
+
+def test_service_passes_settings_to_built_clients() -> None:
+    settings = Settings(ollama_base_url="http://x")
+
+    with patch("app.retrieval.qdrant_store.QdrantClient"):
+        service = RAGService(settings=settings)
+
+    assert service.retriever.settings is settings
+    assert service.llm_client.settings is settings
+    service.close()

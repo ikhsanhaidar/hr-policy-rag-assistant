@@ -3,6 +3,7 @@
 import logging
 import re
 from collections.abc import Iterator
+from datetime import date
 from unittest.mock import Mock
 
 import pytest
@@ -12,6 +13,7 @@ from app.api.main import create_app
 from app.generation.ollama_client import OllamaClientError
 from app.generation.rag_service import RAGService
 from app.retrieval.qdrant_store import IndexNotReadyError
+from app.schemas.api import ComponentCheck, DocumentSummary, ReadinessResponse
 from app.schemas.rag import RAGResponse, SourceReference
 
 
@@ -260,3 +262,75 @@ def test_ask_returns_503_when_index_missing(
     assert response.json()["detail"] == (
         "Indeks kebijakan belum dibangun. Jalankan proses indexing terlebih dahulu."
     )
+
+
+def make_report(ready: bool) -> ReadinessResponse:
+    return ReadinessResponse(
+        status="ready" if ready else "not_ready",
+        checks={
+            "ollama": ComponentCheck(ok=True, detail="Siap"),
+            "qdrant": ComponentCheck(
+                ok=ready, detail="Siap" if ready else "Koleksi kosong"
+            ),
+        },
+    )
+
+
+def test_ready_endpoint_returns_503_when_not_ready(
+    client: TestClient, rag_service: Mock
+) -> None:
+    rag_service.check_readiness.return_value = make_report(False)
+
+    response = client.get("/ready")
+
+    assert response.status_code == 503
+    body = response.json()
+    assert body["status"] == "not_ready"
+    assert body["checks"]["qdrant"] == {"ok": False, "detail": "Koleksi kosong"}
+
+
+def test_ready_endpoint_returns_200_when_ready(
+    client: TestClient, rag_service: Mock
+) -> None:
+    rag_service.check_readiness.return_value = make_report(True)
+
+    response = client.get("/ready")
+
+    assert response.status_code == 200
+    assert response.json()["status"] == "ready"
+
+
+def test_documents_endpoint_lists_documents(
+    client: TestClient, rag_service: Mock
+) -> None:
+    rag_service.list_documents.return_value = [
+        DocumentSummary(
+            document_id="HR-POL-001",
+            title="Kebijakan Cuti",
+            version="1.0",
+            effective_date=date(2026, 1, 1),
+        )
+    ]
+
+    response = client.get("/documents")
+
+    assert response.status_code == 200
+    assert response.json() == [
+        {
+            "document_id": "HR-POL-001",
+            "title": "Kebijakan Cuti",
+            "version": "1.0",
+            "effective_date": "2026-01-01",
+        }
+    ]
+
+
+def test_documents_endpoint_returns_503_when_index_missing(
+    client: TestClient, rag_service: Mock
+) -> None:
+    rag_service.list_documents.side_effect = IndexNotReadyError("missing")
+
+    response = client.get("/documents")
+
+    assert response.status_code == 503
+    assert response.json()["detail"].startswith("Indeks kebijakan belum dibangun")

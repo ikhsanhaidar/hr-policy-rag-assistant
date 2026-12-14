@@ -149,3 +149,32 @@ def test_transport_error_becomes_vector_store_error() -> None:
 
     with pytest.raises(VectorStoreError):
         store.search([0.1, 0.2, 0.3])
+
+
+def test_list_documents_deduplicates(vector_store: QdrantVectorStore) -> None:
+    other = make_chunk(chunk_id="HR-POL-ZZZ-S01-P01")
+    other.metadata.document_id = "HR-POL-ZZZ"
+    vector_store.upsert(
+        [
+            make_chunk(chunk_id="HR-POL-TEST-S01-P01"),
+            other,
+            make_chunk(chunk_id="HR-POL-TEST-S01-P02"),
+        ],
+        [[0.1, 0.2, 0.3], [0.3, 0.2, 0.1], [0.2, 0.2, 0.2]],
+    )
+
+    documents = vector_store.list_documents()
+
+    assert [document.document_id for document in documents] == [
+        "HR-POL-TEST",
+        "HR-POL-ZZZ",
+    ]
+
+
+def test_list_documents_raises_when_collection_missing(
+    vector_store: QdrantVectorStore,
+) -> None:
+    with pytest.raises(IndexNotReadyError):
+        vector_store.list_documents()
+
+    assert vector_store._client.collection_exists("test_hr_policies") is False

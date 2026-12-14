@@ -66,7 +66,7 @@ def create_app(
         description=(
             "Grounded question-answering API for synthetic HR policy documents."
         ),
-        version="0.1.0",
+        version="0.2.0",
         lifespan=lifespan,
     )
     application.add_exception_handler(

@@ -1,6 +1,6 @@
 """Tests for semantic HR policy retrieval."""
 
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
 import pytest
 
@@ -28,6 +28,7 @@ def test_retrieve_embeds_query_and_filters_by_default_score() -> None:
     retriever = PolicyRetriever(
         embedding_client=embedding_client,
         vector_store=vector_store,
+        settings=Settings(ollama_base_url="http://x"),
     )
 
     results = retriever.retrieve("  hak cuti tahunan  ")
@@ -58,6 +59,7 @@ def test_retrieve_can_disable_score_filter() -> None:
     retriever = PolicyRetriever(
         embedding_client=embedding_client,
         vector_store=vector_store,
+        settings=Settings(ollama_base_url="http://x"),
     )
 
     results = retriever.retrieve(
@@ -107,6 +109,7 @@ def test_retrieve_rejects_empty_query() -> None:
     retriever = PolicyRetriever(
         embedding_client=embedding_client,
         vector_store=vector_store,
+        settings=Settings(ollama_base_url="http://x"),
     )
 
     with pytest.raises(ValueError, match="must not be empty"):
@@ -125,6 +128,7 @@ def test_retrieve_validates_search_parameters() -> None:
     retriever = PolicyRetriever(
         embedding_client=embedding_client,
         vector_store=vector_store,
+        settings=Settings(ollama_base_url="http://x"),
     )
 
     with pytest.raises(ValueError, match="top_k"):
@@ -135,3 +139,16 @@ def test_retrieve_validates_search_parameters() -> None:
 
     embedding_client.embed_query.assert_not_called()
     vector_store.search.assert_not_called()
+
+
+def test_retriever_passes_settings_to_built_clients() -> None:
+    """Clients built by the retriever should share its settings."""
+
+    settings = Settings(ollama_base_url="http://x")
+
+    with patch("app.retrieval.qdrant_store.QdrantClient"):
+        retriever = PolicyRetriever(settings=settings)
+
+    assert retriever.embedding_client.settings is settings
+    assert retriever.vector_store.settings is settings
+    retriever.close()

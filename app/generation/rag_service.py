@@ -6,8 +6,12 @@ import time
 from collections.abc import Iterator, Sequence
 from typing import Self
 
+from app.core.config import Settings, get_settings
+from app.core.errors import DependencyUnavailableError
 from app.generation.ollama_client import OllamaClient, OllamaClientError
 from app.retrieval.policy_retriever import PolicyRetriever
+from app.retrieval.qdrant_store import IndexNotReadyError
+from app.schemas.api import ComponentCheck, DocumentSummary, ReadinessResponse
 from app.schemas.rag import RAGResponse, SourceReference, StreamEvent
 from app.schemas.retrieval import SearchResult
 
@@ -33,9 +37,11 @@ class RAGService:
         self,
         retriever: PolicyRetriever | None = None,
         llm_client: OllamaClient | None = None,
+        settings: Settings | None = None,
     ) -> None:
-        self.retriever = retriever or PolicyRetriever()
-        self.llm_client = llm_client or OllamaClient()
+        self.settings = settings or get_settings()
+        self.retriever = retriever or PolicyRetriever(settings=self.settings)
+        self.llm_client = llm_client or OllamaClient(settings=self.settings)
 
         self._owns_retriever = retriever is None
         self._owns_llm_client = llm_client is None
@@ -54,6 +60,63 @@ class RAGService:
 
     def __exit__(self, *args: object) -> None:
         self.close()
+
+    def check_readiness(self) -> ReadinessResponse:
+        """Report whether Ollama and the policy index can serve questions."""
+
+        checks = {
+            "ollama": self._check_ollama(),
+            "qdrant": self._check_qdrant(),
+        }
+        ready = all(check.ok for check in checks.values())
+
+        return ReadinessResponse(
+            status="ready" if ready else "not_ready",
+            checks=checks,
+        )
+
+    def list_documents(self) -> list[DocumentSummary]:
+        """Return the policy documents currently indexed."""
+
+        return [
+            DocumentSummary(
+                document_id=metadata.document_id,
+                title=metadata.title,
+                version=metadata.version,
+                effective_date=metadata.effective_date,
+            )
+            for metadata in self.retriever.vector_store.list_documents()
+        ]
+
+    def _check_ollama(self) -> ComponentCheck:
+        try:
+            available = self.llm_client.list_models()
+        except DependencyUnavailableError:
+            return ComponentCheck(ok=False, detail="Tidak dapat dihubungi")
+
+        required = [self.settings.ollama_model, self.settings.embedding_model]
+        missing = [model for model in required if model not in available]
+
+        if missing:
+            return ComponentCheck(
+                ok=False,
+                detail=f"Model belum tersedia: {', '.join(missing)}",
+            )
+
+        return ComponentCheck(ok=True, detail="Siap")
+
+    def _check_qdrant(self) -> ComponentCheck:
+        try:
+            count = self.retriever.vector_store.count()
+        except IndexNotReadyError:
+            return ComponentCheck(ok=False, detail="Koleksi belum dibuat")
+        except DependencyUnavailableError:
+            return ComponentCheck(ok=False, detail="Tidak dapat dihubungi")
+
+        if count == 0:
+            return ComponentCheck(ok=False, detail="Koleksi kosong")
+
+        return ComponentCheck(ok=True, detail="Siap")
 
     def answer(
         self,

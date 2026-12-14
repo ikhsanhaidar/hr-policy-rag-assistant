@@ -1,5 +1,6 @@
 """Request and response schemas for the HTTP API."""
 
+from datetime import date
 from typing import Literal
 
 from pydantic import BaseModel, Field, field_validator
@@ -29,3 +30,26 @@ class AskRequest(BaseModel):
             raise ValueError("Question must not be empty.")
 
         return normalized
+
+
+class ComponentCheck(BaseModel):
+    """Readiness result for one dependency."""
+
+    ok: bool
+    detail: str
+
+
+class ReadinessResponse(BaseModel):
+    """Readiness of the API and its dependencies."""
+
+    status: Literal["ready", "not_ready"]
+    checks: dict[str, ComponentCheck]
+
+
+class DocumentSummary(BaseModel):
+    """One indexed policy document."""
+
+    document_id: str
+    title: str
+    version: str
+    effective_date: date

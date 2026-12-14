@@ -18,8 +18,10 @@ class PolicyRetriever:
         settings: Settings | None = None,
     ) -> None:
         self.settings = settings or get_settings()
-        self.embedding_client = embedding_client or EmbeddingClient()
-        self.vector_store = vector_store or QdrantVectorStore()
+        self.embedding_client = embedding_client or EmbeddingClient(
+            settings=self.settings
+        )
+        self.vector_store = vector_store or QdrantVectorStore(settings=self.settings)
 
         self._owns_embedding_client = embedding_client is None
         self._owns_vector_store = vector_store is None

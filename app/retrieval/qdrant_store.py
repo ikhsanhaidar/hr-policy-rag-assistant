@@ -10,7 +10,7 @@ from qdrant_client.http.exceptions import ResponseHandlingException, UnexpectedR
 
 from app.core.config import Settings, get_settings
 from app.core.errors import DependencyUnavailableError
-from app.schemas.document import PolicyChunk
+from app.schemas.document import DocumentMetadata, PolicyChunk
 from app.schemas.retrieval import SearchResult
 
 
@@ -167,6 +167,39 @@ class QdrantVectorStore:
                 exact=True,
             )
         return result.count
+
+    def list_documents(self) -> list[DocumentMetadata]:
+        """Return one metadata record per indexed document, sorted by ID."""
+
+        documents: dict[str, DocumentMetadata] = {}
+        offset = None
+
+        with _wrap_qdrant_errors():
+            self._require_collection()
+
+            while True:
+                points, offset = self._client.scroll(
+                    collection_name=self.settings.qdrant_collection_name,
+                    limit=256,
+                    offset=offset,
+                    with_payload=True,
+                    with_vectors=False,
+                )
+
+                for point in points:
+                    if point.payload is None:
+                        continue
+
+                    chunk = PolicyChunk.model_validate(point.payload)
+                    metadata = DocumentMetadata.model_validate(
+                        chunk.metadata.model_dump()
+                    )
+                    documents.setdefault(metadata.document_id, metadata)
+
+                if offset is None:
+                    break
+
+        return [documents[key] for key in sorted(documents)]
 
     def _require_collection(self) -> None:
         if not self._client.collection_exists(self.settings.qdrant_collection_name):
