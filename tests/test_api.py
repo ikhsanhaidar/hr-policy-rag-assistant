@@ -1,5 +1,7 @@
 """Tests for the HR policy RAG HTTP API."""
 
+import logging
+import re
 from collections.abc import Iterator
 from unittest.mock import Mock
 
@@ -143,3 +145,40 @@ def test_ask_endpoint_validates_retrieval_parameters(
 
     assert response.status_code == 422
     rag_service.answer.assert_not_called()
+
+
+def test_response_echoes_request_id(client: TestClient) -> None:
+    """A valid inbound request ID should be echoed back."""
+
+    response = client.get("/health", headers={"X-Request-ID": "test-123"})
+
+    assert response.headers["X-Request-ID"] == "test-123"
+
+
+def test_response_generates_request_id(client: TestClient) -> None:
+    """A missing request ID should be generated."""
+
+    response = client.get("/health")
+
+    assert re.fullmatch(r"[0-9a-f]{32}", response.headers["X-Request-ID"])
+
+
+def test_invalid_request_id_is_replaced(client: TestClient) -> None:
+    """A malformed request ID should be replaced with a generated one."""
+
+    response = client.get("/health", headers={"X-Request-ID": "bad id!"})
+
+    assert re.fullmatch(r"[0-9a-f]{32}", response.headers["X-Request-ID"])
+
+
+def test_access_log_has_no_body_text(
+    client: TestClient, caplog: pytest.LogCaptureFixture
+) -> None:
+    """The access log should record request metadata only."""
+
+    with caplog.at_level(logging.INFO, logger="app.access"):
+        client.get("/health", headers={"X-Request-ID": "log-1"})
+
+    record = next(r for r in caplog.records if r.getMessage() == "http_request")
+    assert set(record.fields) == {"method", "path", "status", "duration_ms"}
+    assert record.fields["status"] == 200

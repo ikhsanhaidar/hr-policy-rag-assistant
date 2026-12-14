@@ -40,3 +40,16 @@ def test_retrieval_settings_defaults() -> None:
     assert settings.retrieval_top_k == 3
     assert settings.retrieval_min_score == 0.50
     assert settings.qdrant_timeout_seconds == 10
+
+
+def test_log_level_is_normalized_to_upper_case() -> None:
+    """Log levels should be accepted case-insensitively."""
+    settings = Settings(ollama_base_url="http://x", log_level="debug")
+
+    assert settings.log_level == "DEBUG"
+
+
+def test_invalid_log_level_is_rejected() -> None:
+    """Unknown log levels should fail validation."""
+    with pytest.raises(ValidationError):
+        Settings(ollama_base_url="http://x", log_level="verbose")

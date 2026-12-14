@@ -9,6 +9,8 @@ from functools import lru_cache
 from pydantic import Field, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+_LOG_LEVELS = {"DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"}
+
 
 def _is_wsl() -> bool:
     """Check whether the application is running inside WSL."""
@@ -89,6 +91,17 @@ class Settings(BaseSettings):
     def normalize_base_url(cls, value: str) -> str:
         """Remove trailing slashes from the URL."""
         return value.rstrip("/")
+
+    @field_validator("log_level")
+    @classmethod
+    def normalize_log_level(cls, value: str) -> str:
+        """Upper-case the level and reject unknown names."""
+        level = value.upper()
+
+        if level not in _LOG_LEVELS:
+            raise ValueError(f"log_level must be one of {sorted(_LOG_LEVELS)}")
+
+        return level
 
 
 @lru_cache
