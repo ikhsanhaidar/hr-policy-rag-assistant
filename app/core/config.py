@@ -79,6 +79,10 @@ class Settings(BaseSettings):
     embedding_batch_size: int = Field(default=16, ge=1, le=128)
     qdrant_url: str = "http://localhost:6333"
     qdrant_collection_name: str = "hr_policies"
+    qdrant_timeout_seconds: float = Field(default=10, gt=0)
+    retrieval_top_k: int = Field(default=3, ge=1, le=10)
+    retrieval_min_score: float = Field(default=0.50, ge=-1.0, le=1.0)
+    log_level: str = "INFO"
 
     @field_validator("ollama_base_url")
     @classmethod

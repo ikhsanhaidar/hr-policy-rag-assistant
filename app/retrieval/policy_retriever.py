@@ -2,12 +2,10 @@
 
 from typing import Self
 
+from app.core.config import Settings, get_settings
 from app.retrieval.embedding_client import EmbeddingClient
 from app.retrieval.qdrant_store import QdrantVectorStore
 from app.schemas.retrieval import SearchResult
-
-DEFAULT_TOP_K = 3
-DEFAULT_MIN_SCORE = 0.50
 
 
 class PolicyRetriever:
@@ -17,7 +15,9 @@ class PolicyRetriever:
         self,
         embedding_client: EmbeddingClient | None = None,
         vector_store: QdrantVectorStore | None = None,
+        settings: Settings | None = None,
     ) -> None:
+        self.settings = settings or get_settings()
         self.embedding_client = embedding_client or EmbeddingClient()
         self.vector_store = vector_store or QdrantVectorStore()
 
@@ -42,10 +42,16 @@ class PolicyRetriever:
     def retrieve(
         self,
         query: str,
-        top_k: int = DEFAULT_TOP_K,
-        min_score: float | None = DEFAULT_MIN_SCORE,
+        top_k: int | None = None,
+        min_score: float | None = None,
     ) -> list[SearchResult]:
         """Retrieve chunks most relevant to the supplied query."""
+
+        if top_k is None:
+            top_k = self.settings.retrieval_top_k
+
+        if min_score is None:
+            min_score = self.settings.retrieval_min_score
 
         normalized_query = query.strip()
 
@@ -55,7 +61,7 @@ class PolicyRetriever:
         if top_k < 1:
             raise ValueError("top_k must be at least 1.")
 
-        if min_score is not None and not -1.0 <= min_score <= 1.0:
+        if not -1.0 <= min_score <= 1.0:
             raise ValueError("min_score must be between -1.0 and 1.0.")
 
         query_vector = self.embedding_client.embed_query(normalized_query)
@@ -63,8 +69,5 @@ class PolicyRetriever:
             query_vector,
             limit=top_k,
         )
-
-        if min_score is None:
-            return results
 
         return [result for result in results if result.score >= min_score]

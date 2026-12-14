@@ -2,6 +2,7 @@
 
 from collections.abc import Iterator
 from datetime import date
+from unittest.mock import patch
 
 import pytest
 from qdrant_client import QdrantClient
@@ -100,3 +101,14 @@ def test_vector_dimension_is_validated(
 
     with pytest.raises(ValueError, match="expected 3"):
         vector_store.search([1.0, 0.0])
+
+
+def test_qdrant_store_uses_qdrant_timeout() -> None:
+    """The Qdrant client should use its own timeout, not the Ollama one."""
+
+    settings = Settings(ollama_base_url="http://x", qdrant_timeout_seconds=7)
+
+    with patch("app.retrieval.qdrant_store.QdrantClient") as client_class:
+        QdrantVectorStore(settings=settings)
+
+    client_class.assert_called_once_with(url=settings.qdrant_url, timeout=7)

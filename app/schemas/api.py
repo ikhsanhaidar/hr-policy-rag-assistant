@@ -4,11 +4,6 @@ from typing import Literal
 
 from pydantic import BaseModel, Field, field_validator
 
-from app.retrieval.policy_retriever import (
-    DEFAULT_MIN_SCORE,
-    DEFAULT_TOP_K,
-)
-
 
 class HealthResponse(BaseModel):
     """API liveness response."""
@@ -21,12 +16,7 @@ class AskRequest(BaseModel):
     """Request payload for grounded policy questions."""
 
     question: str = Field(min_length=1, max_length=500)
-    top_k: int = Field(default=DEFAULT_TOP_K, ge=1, le=10)
-    min_score: float | None = Field(
-        default=DEFAULT_MIN_SCORE,
-        ge=-1.0,
-        le=1.0,
-    )
+    top_k: int | None = Field(default=None, ge=1, le=10)
 
     @field_validator("question")
     @classmethod

@@ -4,6 +4,7 @@ from unittest.mock import Mock
 
 import pytest
 
+from app.core.config import Settings
 from app.retrieval.embedding_client import EmbeddingClient
 from app.retrieval.policy_retriever import PolicyRetriever
 from app.retrieval.qdrant_store import QdrantVectorStore
@@ -40,7 +41,7 @@ def test_retrieve_embeds_query_and_filters_by_default_score() -> None:
 
 
 def test_retrieve_can_disable_score_filter() -> None:
-    """Passing None should return results without score filtering."""
+    """Passing -1.0 should return results without score filtering."""
 
     embedding_client = Mock(spec=EmbeddingClient)
     vector_store = Mock(spec=QdrantVectorStore)
@@ -62,7 +63,7 @@ def test_retrieve_can_disable_score_filter() -> None:
     results = retriever.retrieve(
         "kebijakan HR",
         top_k=2,
-        min_score=None,
+        min_score=-1.0,
     )
 
     embedding_client.embed_query.assert_called_once_with("kebijakan HR")
@@ -71,6 +72,30 @@ def test_retrieve_can_disable_score_filter() -> None:
         limit=2,
     )
     assert results == [first_result, second_result]
+
+
+def test_retrieve_uses_settings_threshold() -> None:
+    """Retriever should apply the server-side threshold and limit."""
+
+    embedding_client = Mock(spec=EmbeddingClient)
+    vector_store = Mock(spec=QdrantVectorStore)
+
+    high_result = Mock(score=0.70)
+    low_result = Mock(score=0.60)
+
+    embedding_client.embed_query.return_value = [0.1, 0.2]
+    vector_store.search.return_value = [high_result, low_result]
+
+    retriever = PolicyRetriever(
+        embedding_client=embedding_client,
+        vector_store=vector_store,
+        settings=Settings(ollama_base_url="http://x", retrieval_min_score=0.65),
+    )
+
+    results = retriever.retrieve("kebijakan HR")
+
+    vector_store.search.assert_called_once_with([0.1, 0.2], limit=3)
+    assert results == [high_result]
 
 
 def test_retrieve_rejects_empty_query() -> None:

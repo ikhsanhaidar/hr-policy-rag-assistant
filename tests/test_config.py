@@ -31,3 +31,12 @@ def test_invalid_temperature_is_rejected() -> None:
             ollama_base_url="http://localhost:11434",
             ollama_temperature=3,
         )
+
+
+def test_retrieval_settings_defaults() -> None:
+    """Retrieval and Qdrant timeout defaults should be server policy."""
+    settings = Settings(ollama_base_url="http://x")
+
+    assert settings.retrieval_top_k == 3
+    assert settings.retrieval_min_score == 0.50
+    assert settings.qdrant_timeout_seconds == 10

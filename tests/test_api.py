@@ -79,8 +79,32 @@ def test_ask_endpoint_returns_grounded_answer(
 
     rag_service.answer.assert_called_once_with(
         question="Berapa hari hak cuti tahunan?",
-        top_k=3,
-        min_score=0.50,
+        top_k=None,
+    )
+
+
+def test_ask_endpoint_ignores_client_min_score(
+    client: TestClient,
+    rag_service: Mock,
+) -> None:
+    """Old clients may still send min_score; the server threshold applies."""
+
+    rag_service.answer.return_value = RAGResponse(
+        question="Berapa hak cuti?",
+        answer="Maaf.",
+        context_found=False,
+        sources=[],
+    )
+
+    response = client.post(
+        "/ask",
+        json={"question": "Berapa hak cuti?", "min_score": -1},
+    )
+
+    assert response.status_code == 200
+    rag_service.answer.assert_called_once_with(
+        question="Berapa hak cuti?",
+        top_k=None,
     )
 
 
@@ -105,10 +129,6 @@ def test_ask_endpoint_rejects_blank_question(
         {
             "question": "Berapa hak cuti?",
             "top_k": 0,
-        },
-        {
-            "question": "Berapa hak cuti?",
-            "min_score": 1.1,
         },
     ],
 )

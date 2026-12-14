@@ -4,11 +4,7 @@ from collections.abc import Sequence
 from typing import Self
 
 from app.generation.ollama_client import OllamaClient
-from app.retrieval.policy_retriever import (
-    DEFAULT_MIN_SCORE,
-    DEFAULT_TOP_K,
-    PolicyRetriever,
-)
+from app.retrieval.policy_retriever import PolicyRetriever
 from app.schemas.rag import RAGResponse, SourceReference
 from app.schemas.retrieval import SearchResult
 
@@ -49,8 +45,7 @@ class RAGService:
     def answer(
         self,
         question: str,
-        top_k: int = DEFAULT_TOP_K,
-        min_score: float | None = DEFAULT_MIN_SCORE,
+        top_k: int | None = None,
     ) -> RAGResponse:
         """Answer one question using retrieved policy context."""
 
@@ -62,7 +57,6 @@ class RAGService:
         results = self.retriever.retrieve(
             query=normalized_question,
             top_k=top_k,
-            min_score=min_score,
         )
 
         if not results:

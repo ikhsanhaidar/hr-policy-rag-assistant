@@ -2,11 +2,7 @@
 
 import argparse
 
-from app.retrieval.policy_retriever import (
-    DEFAULT_MIN_SCORE,
-    DEFAULT_TOP_K,
-    PolicyRetriever,
-)
+from app.retrieval.policy_retriever import PolicyRetriever
 
 
 def parse_arguments() -> argparse.Namespace:
@@ -20,14 +16,14 @@ def parse_arguments() -> argparse.Namespace:
     parser.add_argument(
         "--top-k",
         type=int,
-        default=DEFAULT_TOP_K,
-        help="Maximum number of policy chunks to return.",
+        default=None,
+        help="Maximum number of policy chunks to return (default from settings).",
     )
     parser.add_argument(
         "--min-score",
         type=float,
-        default=DEFAULT_MIN_SCORE,
-        help="Minimum similarity score required for a result.",
+        default=None,
+        help="Minimum similarity score required (default from settings).",
     )
     return parser.parse_args()
 

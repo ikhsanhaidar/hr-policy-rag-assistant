@@ -23,7 +23,7 @@ class QdrantVectorStore:
         self._owns_client = client is None
         self._client = client or QdrantClient(
             url=self.settings.qdrant_url,
-            timeout=self.settings.ollama_timeout_seconds,
+            timeout=self.settings.qdrant_timeout_seconds,
         )
 
     def close(self) -> None:

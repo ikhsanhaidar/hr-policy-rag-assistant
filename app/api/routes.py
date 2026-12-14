@@ -37,5 +37,4 @@ def ask_policy(
     return service.answer(
         question=payload.question,
         top_k=payload.top_k,
-        min_score=payload.min_score,
     )

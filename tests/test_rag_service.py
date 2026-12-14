@@ -65,8 +65,7 @@ def test_answer_generates_response_from_retrieved_context() -> None:
 
     retriever.retrieve.assert_called_once_with(
         query="Berapa hari hak cuti tahunan?",
-        top_k=3,
-        min_score=0.50,
+        top_k=None,
     )
 
     prompt = llm_client.generate.call_args.args[0]
