@@ -17,7 +17,7 @@ services:
     volumes:
       - qdrant_storage:/qdrant/storage
     healthcheck:
-      test: ["CMD", "bash", "-c", ":> /dev/tcp/127.0.0.1/6333"]
+      test: ["CMD", "bash", "-c", 'exec 3<>/dev/tcp/127.0.0.1/6333 && printf "GET /readyz HTTP/1.0\r\n\r\n" >&3 && grep -q " 200 " <&3']
       interval: 5s
       timeout: 3s
       retries: 20
