@@ -454,7 +454,7 @@ A failure before the stream starts is a normal `503` response, not an `error` ev
 
 - Dependency failures (Ollama or Qdrant unreachable, timed out or erroring) return `503` with `{"detail": "...", "request_id": "..."}`. The `detail` text is Indonesian and does not expose internal error messages.
 - Every response has an `X-Request-ID` header. The same ID appears in the 503 body and in the logs, so a user report can be matched to a log line.
-- Logs are JSON, one object per line on stdout, and include the request ID. They never contain question or answer text. Set the level with `LOG_LEVEL`.
+- The API's logs are JSON, one object per line on stdout (uvicorn's own records included; the request middleware writes the single access line), and include the request ID. They never contain question or answer text. Set the level with `LOG_LEVEL`.
 - The API never creates the index on a read. If the collection does not exist (for example a fresh Qdrant volume before indexing), `/ask`, `/ask/stream` and `/documents` return `503` with "Indeks kebijakan belum dibangun…", and `/ready` reports Qdrant as not ready. Run the indexer to build it.
 - If Ollama fails halfway through a streamed answer, the client receives an `error` event after the tokens already sent. The Streamlit UI shows the partial text and the error message.
 - If the model cites a source number that does not exist, the answer is returned unchanged, `cited` is false for sources without a valid marker, and one `invalid_citation` warning is logged.
@@ -485,7 +485,7 @@ uv run ruff check .
 uv run ruff format --check .
 ```
 
-The suite has 107 tests and 93% coverage of `app/` and `ui/`. Unit tests never call a real Ollama or Qdrant: they use mocks, `httpx.MockTransport` or an in-memory Qdrant client. To measure coverage as CI does:
+The suite has 117 tests and 93% coverage of `app/` and `ui/`. Unit tests never call a real Ollama or Qdrant: they use mocks, `httpx.MockTransport` or an in-memory Qdrant client. To measure coverage as CI does:
 
 ```bash
 uv run pytest --cov=app --cov=ui --cov-report=term --cov-fail-under=80
@@ -497,7 +497,16 @@ GitHub Actions (`.github/workflows/ci.yml`) runs on every push and pull request:
 
 ## Evaluation
 
-The evaluation scripts call Ollama and Qdrant, so they need both reachable (see Local Development). The figures below are from the most recent measured run, on 2026-12-15, with CPU inference against the Compose stack.
+The evaluation scripts call Ollama and Qdrant, so they need both reachable (see Local Development). The figures below are from the most recent measured run, on 2026-12-15, with CPU inference against the Compose stack. The report files committed under `evaluation/results/` are the v0.1.0 baseline run, so they differ from the table below.
+
+The scripts read `evaluation/*.json` relative to the working directory and need to reach the Compose `ollama` service, which publishes no host port. The figures were produced by running them inside the Compose network, with `qdrant` and `ollama` already running and the index built (`--no-deps` stops `run` from starting them):
+
+```bash
+docker compose --profile ollama run --rm --no-deps -v ./evaluation:/app/evaluation api python -m scripts.evaluate_retrieval
+docker compose --profile ollama run --rm --no-deps -v ./evaluation:/app/evaluation api python -m scripts.evaluate_rag
+```
+
+With a local Ollama and Qdrant, `uv run python -m scripts.evaluate_retrieval` and `uv run python -m scripts.evaluate_rag` give the same measurements.
 
 ### Retrieval Evaluation
 
