@@ -328,7 +328,7 @@ OLLAMA_BASE_URL=http://<WINDOWS_HOST_IP>:11434
 
 ## Configuration
 
-Settings are read from environment variables or `.env`. `.env.example` lists all of them.
+Local `uv run` processes read settings from environment variables or `.env`. `.env.example` lists all of them.
 
 | Variable | Default | Meaning |
 |---|---|---|
@@ -350,7 +350,18 @@ Settings are read from environment variables or `.env`. `.env.example` lists all
 | `API_BASE_URL` | `http://localhost:8000` | API address used by the Streamlit UI |
 | `DOCKER_OLLAMA_BASE_URL` | `http://ollama:11434` | Compose only: Ollama address seen by containers |
 
-In Compose, `QDRANT_URL` and `API_BASE_URL` are set to the service addresses (`http://qdrant:6333`, `http://api:8000`).
+Compose containers do not read `.env`: it is excluded from the image build and the services have no `env_file`, because a host `.env` points `OLLAMA_BASE_URL` at `localhost`, which does not work inside a container. Compose passes only these variables to the `indexer`, `api` and `ui` services:
+
+| Variable | Value under Compose |
+|---|---|
+| `OLLAMA_BASE_URL` | `DOCKER_OLLAMA_BASE_URL`, default `http://ollama:11434` |
+| `OLLAMA_MODEL` | from the shell or the project `.env`, default `qwen2.5:latest` |
+| `EMBEDDING_MODEL` | from the shell or the project `.env`, default `embeddinggemma:latest` |
+| `LOG_LEVEL` | from the shell or the project `.env`, default `INFO` |
+| `QDRANT_URL` | fixed to `http://qdrant:6333` |
+| `API_BASE_URL` | fixed to `http://api:8000` |
+
+Compose reads `.env` in the project directory only to fill in these `${...}` values. Every other setting (for example `RETRIEVAL_MIN_SCORE`, `RETRIEVAL_TOP_K`, `QDRANT_TIMEOUT_SECONDS`, `OLLAMA_NUM_CTX`) keeps its default in containers. Setting it in `.env` has no effect there; add it to `x-app-env` in `docker-compose.yml` to change it.
 
 ## API
 
