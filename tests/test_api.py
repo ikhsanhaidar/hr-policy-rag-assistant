@@ -62,6 +62,7 @@ def test_ask_endpoint_returns_grounded_answer(
                 section_title="3. Cuti Tahunan",
                 chunk_id="HR-POL-001-S03-P01",
                 score=0.70,
+                excerpt="Karyawan memperoleh 12 hari cuti tahunan.",
             )
         ],
     )

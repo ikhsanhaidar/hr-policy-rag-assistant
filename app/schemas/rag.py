@@ -1,5 +1,7 @@
 """Schemas for grounded RAG responses."""
 
+from typing import Any, Literal
+
 from pydantic import BaseModel, Field
 
 
@@ -12,6 +14,8 @@ class SourceReference(BaseModel):
     section_title: str = Field(min_length=1)
     chunk_id: str = Field(min_length=1)
     score: float
+    excerpt: str = Field(min_length=1)
+    cited: bool = False
 
 
 class RAGResponse(BaseModel):
@@ -21,3 +25,10 @@ class RAGResponse(BaseModel):
     answer: str = Field(min_length=1)
     context_found: bool
     sources: list[SourceReference] = Field(default_factory=list)
+
+
+class StreamEvent(BaseModel):
+    """One event emitted while an answer is being produced."""
+
+    name: Literal["sources", "token", "done"]
+    data: dict[str, Any]

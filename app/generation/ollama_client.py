@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import json
+from collections.abc import Iterator
 from types import TracebackType
 from typing import Any, Self
 
@@ -20,9 +22,14 @@ class OllamaClientError(DependencyUnavailableError):
 class OllamaClient:
     """Synchronous client for the local Ollama API."""
 
-    def __init__(self, settings: Settings | None = None) -> None:
+    def __init__(
+        self,
+        settings: Settings | None = None,
+        http_client: httpx.Client | None = None,
+    ) -> None:
         self.settings = settings or get_settings()
-        self._client = httpx.Client(
+        self._owns_client = http_client is None
+        self._client = http_client or httpx.Client(
             base_url=self.settings.ollama_base_url,
             timeout=self.settings.ollama_timeout_seconds,
         )
@@ -39,8 +46,9 @@ class OllamaClient:
         self.close()
 
     def close(self) -> None:
-        """Close the underlying HTTP connection."""
-        self._client.close()
+        """Close the internally managed HTTP connection."""
+        if self._owns_client:
+            self._client.close()
 
     def list_models(self) -> list[str]:
         """Return the names of models available in Ollama."""
@@ -53,16 +61,16 @@ class OllamaClient:
             if isinstance(model, dict) and isinstance(model.get("name"), str)
         ]
 
-    def generate(
+    def generate_stream(
         self,
         prompt: str,
         system_prompt: str | None = None,
-    ) -> str:
-        """Generate a non-streaming response from the configured model."""
+    ) -> Iterator[str]:
+        """Yield response text fragments as Ollama generates them."""
         request_payload: dict[str, Any] = {
             "model": self.settings.ollama_model,
             "prompt": prompt,
-            "stream": False,
+            "stream": True,
             "options": {
                 "temperature": self.settings.ollama_temperature,
                 "num_ctx": self.settings.ollama_num_ctx,
@@ -72,18 +80,45 @@ class OllamaClient:
         if system_prompt:
             request_payload["system"] = system_prompt
 
-        payload = self._request(
-            "POST",
-            "/api/generate",
-            json_payload=request_payload,
-        )
+        try:
+            with self._client.stream(
+                "POST",
+                "/api/generate",
+                json=request_payload,
+            ) as response:
+                response.raise_for_status()
 
-        response_text = payload.get("response")
+                for line in response.iter_lines():
+                    if not line.strip():
+                        continue
 
-        if not isinstance(response_text, str):
-            raise OllamaClientError("Ollama returned a response without valid text.")
+                    payload = self._parse_stream_line(line)
 
-        return response_text.strip()
+                    if text := payload.get("response"):
+                        yield text
+
+                    if payload.get("done"):
+                        return
+        except httpx.HTTPError as error:
+            raise OllamaClientError(
+                f"Failed to communicate with Ollama: {error}"
+            ) from error
+
+    @staticmethod
+    def _parse_stream_line(line: str) -> dict[str, Any]:
+        """Decode one NDJSON line from a streaming response."""
+        try:
+            payload = json.loads(line)
+        except ValueError as error:
+            raise OllamaClientError("Ollama returned invalid JSON.") from error
+
+        if not isinstance(payload, dict):
+            raise OllamaClientError("Ollama returned an unexpected response format.")
+
+        if "error" in payload:
+            raise OllamaClientError(f"Ollama reported an error: {payload['error']}")
+
+        return payload
 
     def _request(
         self,
