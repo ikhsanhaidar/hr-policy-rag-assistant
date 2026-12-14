@@ -9,7 +9,9 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app.api.main import create_app
+from app.generation.ollama_client import OllamaClientError
 from app.generation.rag_service import RAGService
+from app.retrieval.qdrant_store import IndexNotReadyError
 from app.schemas.rag import RAGResponse, SourceReference
 
 
@@ -224,3 +226,36 @@ def test_unhandled_error_is_logged_once_with_status_500(
     records = [r for r in caplog.records if r.getMessage() == "http_request"]
     assert len(records) == 1
     assert records[0].fields["status"] == 500
+
+
+def test_ask_returns_503_when_dependency_unavailable(
+    client: TestClient, rag_service: Mock
+) -> None:
+    """A dependency failure should be a 503 without leaking internal text."""
+
+    rag_service.answer.side_effect = OllamaClientError(
+        "connect refused http://10.0.0.1"
+    )
+
+    response = client.post("/ask", json={"question": "Berapa hak cuti?"})
+
+    assert response.status_code == 503
+    body = response.json()
+    assert body["detail"] == "Layanan model bahasa sedang tidak tersedia."
+    assert body["request_id"] == response.headers["X-Request-ID"]
+    assert "10.0.0.1" not in response.text
+
+
+def test_ask_returns_503_when_index_missing(
+    client: TestClient, rag_service: Mock
+) -> None:
+    """A missing index should be reported as 503 with an actionable message."""
+
+    rag_service.answer.side_effect = IndexNotReadyError("missing")
+
+    response = client.post("/ask", json={"question": "Berapa hak cuti?"})
+
+    assert response.status_code == 503
+    assert response.json()["detail"] == (
+        "Indeks kebijakan belum dibangun. Jalankan proses indexing terlebih dahulu."
+    )

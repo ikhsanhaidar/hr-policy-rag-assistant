@@ -2,13 +2,18 @@
 
 from collections.abc import Iterator
 from datetime import date
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 import pytest
 from qdrant_client import QdrantClient
+from qdrant_client.http.exceptions import ResponseHandlingException
 
 from app.core.config import Settings
-from app.retrieval.qdrant_store import QdrantVectorStore
+from app.retrieval.qdrant_store import (
+    IndexNotReadyError,
+    QdrantVectorStore,
+    VectorStoreError,
+)
 from app.schemas.document import ChunkMetadata, PolicyChunk
 
 
@@ -112,3 +117,35 @@ def test_qdrant_store_uses_qdrant_timeout() -> None:
         QdrantVectorStore(settings=settings)
 
     client_class.assert_called_once_with(url=settings.qdrant_url, timeout=7)
+
+
+def test_search_raises_when_collection_missing(
+    vector_store: QdrantVectorStore,
+) -> None:
+    with pytest.raises(IndexNotReadyError):
+        vector_store.search([0.1, 0.2, 0.3])
+
+    assert vector_store._client.collection_exists("test_hr_policies") is False
+
+
+def test_count_raises_when_collection_missing(
+    vector_store: QdrantVectorStore,
+) -> None:
+    with pytest.raises(IndexNotReadyError):
+        vector_store.count()
+
+    assert vector_store._client.collection_exists("test_hr_policies") is False
+
+
+def test_transport_error_becomes_vector_store_error() -> None:
+    client = Mock(spec=QdrantClient)
+    client.collection_exists.side_effect = ResponseHandlingException(Exception("down"))
+    settings = Settings(
+        qdrant_url="http://unused",
+        qdrant_collection_name="test_hr_policies",
+        embedding_dimension=3,
+    )
+    store = QdrantVectorStore(settings=settings, client=client)
+
+    with pytest.raises(VectorStoreError):
+        store.search([0.1, 0.2, 0.3])

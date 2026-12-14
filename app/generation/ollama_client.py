@@ -8,10 +8,13 @@ from typing import Any, Self
 import httpx
 
 from app.core.config import Settings, get_settings
+from app.core.errors import DependencyUnavailableError
 
 
-class OllamaClientError(RuntimeError):
+class OllamaClientError(DependencyUnavailableError):
     """Raised when communication with Ollama fails."""
+
+    public_message = "Layanan model bahasa sedang tidak tersedia."
 
 
 class OllamaClient:

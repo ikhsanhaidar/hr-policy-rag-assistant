@@ -9,10 +9,13 @@ from typing import Any, Self
 import httpx
 
 from app.core.config import Settings, get_settings
+from app.core.errors import DependencyUnavailableError
 
 
-class EmbeddingClientError(RuntimeError):
+class EmbeddingClientError(DependencyUnavailableError):
     """Raised when embedding generation fails."""
+
+    public_message = "Layanan pencarian kebijakan sedang tidak tersedia."
 
 
 class EmbeddingClient:

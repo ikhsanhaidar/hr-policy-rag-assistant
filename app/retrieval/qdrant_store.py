@@ -1,14 +1,39 @@
 """Qdrant-backed vector storage for HR policy chunks."""
 
-from collections.abc import Sequence
+from collections.abc import Iterator, Sequence
+from contextlib import contextmanager
 from typing import Self
 from uuid import NAMESPACE_URL, uuid5
 
 from qdrant_client import QdrantClient, models
+from qdrant_client.http.exceptions import ResponseHandlingException, UnexpectedResponse
 
 from app.core.config import Settings, get_settings
+from app.core.errors import DependencyUnavailableError
 from app.schemas.document import PolicyChunk
 from app.schemas.retrieval import SearchResult
+
+
+class VectorStoreError(DependencyUnavailableError):
+    """Raised when the vector store cannot be reached or rejects a request."""
+
+    public_message = "Layanan pencarian kebijakan sedang tidak tersedia."
+
+
+class IndexNotReadyError(VectorStoreError):
+    """Raised when the policy collection has not been built yet."""
+
+    public_message = (
+        "Indeks kebijakan belum dibangun. Jalankan proses indexing terlebih dahulu."
+    )
+
+
+@contextmanager
+def _wrap_qdrant_errors() -> Iterator[None]:
+    try:
+        yield
+    except (UnexpectedResponse, ResponseHandlingException) as error:
+        raise VectorStoreError(f"Qdrant request failed: {error}") from error
 
 
 class QdrantVectorStore:
@@ -43,16 +68,17 @@ class QdrantVectorStore:
 
         collection_name = self.settings.qdrant_collection_name
 
-        if self._client.collection_exists(collection_name):
-            return False
+        with _wrap_qdrant_errors():
+            if self._client.collection_exists(collection_name):
+                return False
 
-        self._client.create_collection(
-            collection_name=collection_name,
-            vectors_config=models.VectorParams(
-                size=self.settings.embedding_dimension,
-                distance=models.Distance.COSINE,
-            ),
-        )
+            self._client.create_collection(
+                collection_name=collection_name,
+                vectors_config=models.VectorParams(
+                    size=self.settings.embedding_dimension,
+                    distance=models.Distance.COSINE,
+                ),
+            )
         return True
 
     def upsert(
@@ -85,11 +111,12 @@ class QdrantVectorStore:
                 )
             )
 
-        self._client.upsert(
-            collection_name=self.settings.qdrant_collection_name,
-            points=points,
-            wait=True,
-        )
+        with _wrap_qdrant_errors():
+            self._client.upsert(
+                collection_name=self.settings.qdrant_collection_name,
+                points=points,
+                wait=True,
+            )
 
         return len(points)
 
@@ -104,15 +131,16 @@ class QdrantVectorStore:
             raise ValueError("Search limit must be at least 1.")
 
         self._validate_vector(query_vector)
-        self.ensure_collection()
 
-        response = self._client.query_points(
-            collection_name=self.settings.qdrant_collection_name,
-            query=list(query_vector),
-            limit=limit,
-            with_payload=True,
-            with_vectors=False,
-        )
+        with _wrap_qdrant_errors():
+            self._require_collection()
+            response = self._client.query_points(
+                collection_name=self.settings.qdrant_collection_name,
+                query=list(query_vector),
+                limit=limit,
+                with_payload=True,
+                with_vectors=False,
+            )
 
         results: list[SearchResult] = []
 
@@ -132,13 +160,19 @@ class QdrantVectorStore:
     def count(self) -> int:
         """Return the number of stored policy chunks."""
 
-        self.ensure_collection()
-
-        result = self._client.count(
-            collection_name=self.settings.qdrant_collection_name,
-            exact=True,
-        )
+        with _wrap_qdrant_errors():
+            self._require_collection()
+            result = self._client.count(
+                collection_name=self.settings.qdrant_collection_name,
+                exact=True,
+            )
         return result.count
+
+    def _require_collection(self) -> None:
+        if not self._client.collection_exists(self.settings.qdrant_collection_name):
+            raise IndexNotReadyError(
+                f"Collection {self.settings.qdrant_collection_name!r} does not exist."
+            )
 
     def _validate_vector(self, vector: Sequence[float]) -> None:
         expected_dimension = self.settings.embedding_dimension
