@@ -26,27 +26,20 @@ def test_chunk_ids_are_unique() -> None:
     documents = MarkdownDocumentLoader().load_directory("data/sample")
 
     chunks = HeadingChunker().split_documents(documents)
-    chunk_ids = [
-        chunk.metadata.chunk_id
-        for chunk in chunks
-    ]
+    chunk_ids = [chunk.metadata.chunk_id for chunk in chunks]
 
     assert len(chunk_ids) == len(set(chunk_ids))
 
 
 def test_document_metadata_is_preserved() -> None:
     """Document metadata should be copied into each chunk."""
-    document = MarkdownDocumentLoader().load(
-        "data/sample/kebijakan_cuti_dan_izin.md"
-    )
+    document = MarkdownDocumentLoader().load("data/sample/kebijakan_cuti_dan_izin.md")
 
     chunk = HeadingChunker().split_document(document)[0]
 
     assert chunk.metadata.document_id == "HR-POL-001"
     assert chunk.metadata.title == "Kebijakan Cuti dan Izin Karyawan"
-    assert chunk.metadata.source.endswith(
-        "kebijakan_cuti_dan_izin.md"
-    )
+    assert chunk.metadata.source.endswith("kebijakan_cuti_dan_izin.md")
 
 
 def test_long_section_uses_word_overlap() -> None:
@@ -54,8 +47,7 @@ def test_long_section_uses_word_overlap() -> None:
     document = PolicyDocument(
         content=(
             "# Dokumen Uji\n\n"
-            "## 1. Bagian Panjang\n\n"
-            + " ".join(f"kata{index}" for index in range(25))
+            "## 1. Bagian Panjang\n\n" + " ".join(f"kata{index}" for index in range(25))
         ),
         metadata=DocumentMetadata(
             document_id="HR-TEST-001",

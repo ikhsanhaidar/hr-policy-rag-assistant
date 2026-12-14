@@ -55,11 +55,7 @@ class EmbeddingClient:
         texts: Sequence[str],
     ) -> list[list[float]]:
         """Generate embeddings while respecting the batch-size limit."""
-        clean_texts = [
-            text.strip()
-            for text in texts
-            if text.strip()
-        ]
+        clean_texts = [text.strip() for text in texts if text.strip()]
 
         if not clean_texts:
             raise ValueError("At least one non-empty text is required.")
@@ -72,8 +68,7 @@ class EmbeddingClient:
             self.settings.embedding_batch_size,
         ):
             batch = clean_texts[
-                start_index:
-                start_index + self.settings.embedding_batch_size
+                start_index : start_index + self.settings.embedding_batch_size
             ]
             embeddings.extend(self._embed_batch(batch))
 
@@ -108,9 +103,7 @@ class EmbeddingClient:
         raw_embeddings = payload.get("embeddings")
 
         if not isinstance(raw_embeddings, list):
-            raise EmbeddingClientError(
-                "Ollama response does not contain embeddings."
-            )
+            raise EmbeddingClientError("Ollama response does not contain embeddings.")
 
         if len(raw_embeddings) != len(texts):
             raise EmbeddingClientError(
@@ -130,8 +123,6 @@ class EmbeddingClient:
                     "Embedding dimension does not match configuration."
                 )
 
-            embeddings.append(
-                [float(value) for value in raw_embedding]
-            )
+            embeddings.append([float(value) for value in raw_embedding])
 
         return embeddings

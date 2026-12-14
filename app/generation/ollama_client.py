@@ -78,9 +78,7 @@ class OllamaClient:
         response_text = payload.get("response")
 
         if not isinstance(response_text, str):
-            raise OllamaClientError(
-                "Ollama returned a response without valid text."
-            )
+            raise OllamaClientError("Ollama returned a response without valid text.")
 
         return response_text.strip()
 
@@ -106,13 +104,9 @@ class OllamaClient:
         try:
             payload = response.json()
         except ValueError as error:
-            raise OllamaClientError(
-                "Ollama returned invalid JSON."
-            ) from error
+            raise OllamaClientError("Ollama returned invalid JSON.") from error
 
         if not isinstance(payload, dict):
-            raise OllamaClientError(
-                "Ollama returned an unexpected response format."
-            )
+            raise OllamaClientError("Ollama returned an unexpected response format.")
 
         return payload

@@ -19,10 +19,7 @@ def test_load_all_sample_documents() -> None:
     documents = loader.load_directory(SAMPLE_DATA_DIRECTORY)
 
     assert len(documents) == 3
-    assert {
-        document.metadata.document_id
-        for document in documents
-    } == {
+    assert {document.metadata.document_id for document in documents} == {
         "HR-POL-001",
         "HR-POL-002",
         "HR-POL-003",
@@ -33,16 +30,12 @@ def test_load_document_metadata() -> None:
     """Metadata should be parsed into the document schema."""
     loader = MarkdownDocumentLoader()
 
-    document = loader.load(
-        SAMPLE_DATA_DIRECTORY / "kebijakan_cuti_dan_izin.md"
-    )
+    document = loader.load(SAMPLE_DATA_DIRECTORY / "kebijakan_cuti_dan_izin.md")
 
     assert document.metadata.document_id == "HR-POL-001"
     assert document.metadata.version == "1.0"
     assert document.metadata.effective_date.isoformat() == "2026-01-01"
-    assert document.content.startswith(
-        "# Kebijakan Cuti dan Izin Karyawan"
-    )
+    assert document.content.startswith("# Kebijakan Cuti dan Izin Karyawan")
 
 
 def test_reject_document_without_front_matter(

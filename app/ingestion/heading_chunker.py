@@ -32,9 +32,7 @@ class HeadingChunker:
             raise ValueError("overlap_words cannot be negative.")
 
         if overlap_words >= max_words:
-            raise ValueError(
-                "overlap_words must be smaller than max_words."
-            )
+            raise ValueError("overlap_words must be smaller than max_words.")
 
         self.max_words = max_words
         self.overlap_words = overlap_words
@@ -149,9 +147,7 @@ class HeadingChunker:
         for index, match in enumerate(matches):
             body_start = match.end()
             body_end = (
-                matches[index + 1].start()
-                if index + 1 < len(matches)
-                else len(content)
+                matches[index + 1].start() if index + 1 < len(matches) else len(content)
             )
 
             section_title = match.group("title").strip()

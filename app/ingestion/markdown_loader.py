@@ -45,9 +45,7 @@ class MarkdownDocumentLoader:
             ) from error
 
         if not content:
-            raise DocumentLoadError(
-                f"Document content is empty: {source_path}"
-            )
+            raise DocumentLoadError(f"Document content is empty: {source_path}")
 
         return PolicyDocument(
             content=content,
@@ -67,19 +65,12 @@ class MarkdownDocumentLoader:
                 f"Document directory does not exist: {directory_path}"
             )
 
-        document_paths = sorted(
-            directory_path.glob("kebijakan_*.md")
-        )
+        document_paths = sorted(directory_path.glob("kebijakan_*.md"))
 
         if not document_paths:
-            raise DocumentLoadError(
-                f"No policy documents found in: {directory_path}"
-            )
+            raise DocumentLoadError(f"No policy documents found in: {directory_path}")
 
-        return [
-            self.load(document_path)
-            for document_path in document_paths
-        ]
+        return [self.load(document_path) for document_path in document_paths]
 
     @staticmethod
     def _parse_front_matter(
@@ -90,9 +81,7 @@ class MarkdownDocumentLoader:
         parts = raw_text.split("---", maxsplit=2)
 
         if len(parts) != 3 or parts[0].strip():
-            raise DocumentLoadError(
-                f"Missing YAML front matter: {source_path}"
-            )
+            raise DocumentLoadError(f"Missing YAML front matter: {source_path}")
 
         try:
             metadata_payload = yaml.safe_load(parts[1])
@@ -102,9 +91,7 @@ class MarkdownDocumentLoader:
             ) from error
 
         if not isinstance(metadata_payload, dict):
-            raise DocumentLoadError(
-                f"Metadata must be a mapping: {source_path}"
-            )
+            raise DocumentLoadError(f"Metadata must be a mapping: {source_path}")
 
         content = parts[2].strip()
 
