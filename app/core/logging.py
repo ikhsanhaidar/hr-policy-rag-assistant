@@ -32,7 +32,7 @@ class JsonFormatter(logging.Formatter):
 
 
 def configure_logging(level: str) -> None:
-    """Install a single JSON stdout handler on the root logger."""
+    """Send all logging, uvicorn included, through one JSON stdout handler."""
     root = logging.getLogger()
 
     for handler in [h for h in root.handlers if getattr(h, _HANDLER_TAG, False)]:
@@ -43,3 +43,13 @@ def configure_logging(level: str) -> None:
     setattr(handler, _HANDLER_TAG, True)
     root.addHandler(handler)
     root.setLevel(level)
+
+    for name in ("uvicorn", "uvicorn.error"):
+        server_logger = logging.getLogger(name)
+        server_logger.handlers.clear()
+        server_logger.propagate = True
+
+    logging.getLogger("uvicorn.access").disabled = True
+
+    for name in ("httpx", "httpcore"):
+        logging.getLogger(name).setLevel(logging.WARNING)
