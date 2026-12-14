@@ -1,158 +1,259 @@
 """Streamlit interface for the HR Policy RAG Assistant."""
 
 import os
+from collections.abc import Iterator
+from datetime import date
 from typing import Any
 
-import httpx
 import streamlit as st
 from dotenv import load_dotenv
 
+from ui.api_client import ApiError, PolicyApiClient, SseEvent
+
 load_dotenv()
 
-API_BASE_URL = os.getenv(
-    "API_BASE_URL",
-    "http://localhost:8000",
-).rstrip("/")
-API_TIMEOUT_SECONDS = 120.0
+API_BASE_URL = os.getenv("API_BASE_URL", "http://localhost:8000").rstrip("/")
+
+USER_AVATAR = ":material/person:"
+ASSISTANT_AVATAR = ":material/menu_book:"
+EXAMPLE_QUESTIONS = (
+    "Berapa hari hak cuti tahunan karyawan?",
+    "Kapan karyawan dianggap terlambat?",
+    "Apakah karyawan boleh menerima hadiah dari vendor?",
+)
+ABSTENTION_HINT = (
+    "Coba tulis ulang dengan menyebut topiknya, misalnya cuti, keterlambatan, "
+    "atau hadiah dari vendor. Jika tetap tidak ditemukan, hubungi tim HR."
+)
 
 
-def ask_api(question: str) -> dict[str, Any]:
-    """Send one policy question to the FastAPI backend."""
-
-    response = httpx.post(
-        f"{API_BASE_URL}/ask",
-        json={"question": question},
-        timeout=API_TIMEOUT_SECONDS,
-    )
-    response.raise_for_status()
-    return response.json()
+@st.cache_data(ttl=60, show_spinner=False)
+def load_documents(base_url: str) -> list[dict[str, Any]]:
+    """Return the indexed policy documents."""
+    with PolicyApiClient(base_url) as client:
+        return client.list_documents()
 
 
-def check_api_health() -> bool:
-    """Return whether the FastAPI backend is reachable."""
+@st.cache_data(ttl=10, show_spinner=False)
+def load_readiness(base_url: str) -> dict[str, Any]:
+    """Return the API readiness report."""
+    with PolicyApiClient(base_url) as client:
+        return client.get_readiness()
+
+
+def clear_caches() -> None:
+    """Forget cached documents and readiness so the next run asks the API."""
+    load_documents.clear()
+    load_readiness.clear()
+
+
+def start_new_conversation() -> None:
+    """Remove every stored message."""
+    st.session_state.messages = []
+
+
+def ask_example(question: str) -> None:
+    """Queue an example question to be sent on this run."""
+    st.session_state.pending_question = question
+
+
+def render_documents() -> None:
+    """List the policy documents the assistant answers from."""
+    st.subheader("Dokumen kebijakan")
 
     try:
-        response = httpx.get(
-            f"{API_BASE_URL}/health",
-            timeout=5.0,
-        )
-        response.raise_for_status()
-    except httpx.HTTPError:
-        return False
+        documents = load_documents(API_BASE_URL)
+    except ApiError:
+        documents = []
 
-    return response.json().get("status") == "ok"
-
-
-def render_sources(
-    sources: list[dict[str, Any]],
-) -> None:
-    """Render policy source references."""
-
-    if not sources:
+    if not documents:
+        st.caption("Daftar dokumen belum tersedia.")
         return
 
-    with st.expander("Lihat sumber kebijakan"):
-        for source in sources:
-            st.markdown(
-                f"**[S{source['rank']}] "
-                f"{source['section_title']}**  \n"
-                f"Document ID: `{source['document_id']}`  \n"
-                f"Chunk ID: `{source['chunk_id']}`  \n"
-                f"Similarity score: `{source['score']:.4f}`"
-            )
+    for document in documents:
+        effective_date = date.fromisoformat(document["effective_date"])
+        st.markdown(f"**{document['title']}**")
+        st.caption(
+            f"{document['document_id']} · versi {document['version']} · "
+            f"berlaku {effective_date:%d %b %Y}"
+        )
+
+
+def render_service_status() -> None:
+    """Describe in words whether the API and its dependencies are ready."""
+    st.subheader("Status layanan")
+
+    try:
+        readiness = load_readiness(API_BASE_URL)
+    except ApiError as error:
+        st.warning(error.message)
+    else:
+        if readiness.get("status") == "ready":
+            st.success("Semua layanan siap.")
+        else:
+            failing = [
+                f"{name}: {check.get('detail', '')}"
+                for name, check in readiness.get("checks", {}).items()
+                if not check.get("ok")
+            ]
+            st.warning("  \n".join(failing) or "Layanan belum siap.")
+
+    st.button("Periksa ulang", on_click=clear_caches, width="stretch")
+
+
+def render_sidebar() -> None:
+    """Render documents, service status and the conversation reset."""
+    with st.sidebar:
+        st.button(
+            "Percakapan baru",
+            on_click=start_new_conversation,
+            width="stretch",
+        )
+        render_documents()
+        render_service_status()
+
+
+def render_source_body(source: dict[str, Any]) -> None:
+    """Show a source's policy excerpt and its identifiers."""
+    st.markdown(source.get("excerpt", ""))
+    st.caption(f"{source['document_id']} · skor {source['score']:.2f}")
+
+
+def source_label(source: dict[str, Any]) -> str:
+    """Name a source by rank, document title and section."""
+    return f"[S{source['rank']}] {source['title']} — {source['section_title']}"
+
+
+def render_sources(sources: list[dict[str, Any]]) -> None:
+    """Show cited sources as rows and group the uncited ones."""
+    cited = [source for source in sources if source.get("cited")]
+    uncited = [source for source in sources if not source.get("cited")]
+
+    for source in cited:
+        with st.expander(source_label(source)):
+            render_source_body(source)
+
+    if uncited:
+        with st.expander("Sumber lain yang ditemukan"):
+            for source in uncited:
+                st.markdown(f"**{source_label(source)}**")
+                render_source_body(source)
+
+
+def render_reply(message: dict[str, Any]) -> None:
+    """Render an assistant reply in its answer, abstention or error state."""
+    if message.get("error"):
+        if message["content"]:
+            st.markdown(message["content"])
+        st.error(message["error"])
+        if message.get("request_id"):
+            st.caption(f"Kode referensi: {message['request_id']}")
+    elif not message.get("context_found"):
+        st.info(message["content"])
+        st.caption(ABSTENTION_HINT)
+    else:
+        st.markdown(message["content"])
+        render_sources(message.get("sources", []))
+
+
+def render_message(message: dict[str, Any]) -> None:
+    """Render one stored chat message."""
+    if message["role"] == "user":
+        with st.chat_message("user", avatar=USER_AVATAR):
+            st.markdown(message["content"])
+    else:
+        with st.chat_message("assistant", avatar=ASSISTANT_AVATAR):
+            render_reply(message)
+
+
+def record_error(reply: dict[str, Any], error: ApiError) -> None:
+    """Store an API failure on the reply being built."""
+    reply["error"] = error.message
+    reply["request_id"] = error.request_id
+
+
+def answer_tokens(events: Iterator[SseEvent], reply: dict[str, Any]) -> Iterator[str]:
+    """Yield answer text and record the final answer or a mid-stream error."""
+    try:
+        for event in events:
+            if event.name == "token":
+                text = str(event.data.get("text", ""))
+                reply["content"] += text
+                yield text
+            elif event.name == "done":
+                reply["content"] = event.data["answer"]
+                reply["context_found"] = event.data["context_found"]
+                reply["sources"] = event.data.get("sources", [])
+    except ApiError as error:
+        record_error(reply, error)
+
+
+def stream_reply(question: str) -> dict[str, Any]:
+    """Stream an answer into the current chat message and return it for storage."""
+    reply: dict[str, Any] = {
+        "role": "assistant",
+        "content": "",
+        "context_found": False,
+        "sources": [],
+        "error": None,
+        "request_id": None,
+    }
+    body = st.empty()
+
+    with body.container():
+        try:
+            with PolicyApiClient(API_BASE_URL) as client:
+                events = client.stream_answer(question)
+                with st.spinner("Mencari di dokumen kebijakan…"):
+                    for event in events:
+                        if event.name == "sources":
+                            reply["sources"] = event.data.get("sources", [])
+                            break
+                st.write_stream(answer_tokens(events, reply))
+        except ApiError as error:
+            record_error(reply, error)
+
+    with body.container():
+        render_reply(reply)
+
+    return reply
 
 
 st.set_page_config(
-    page_title="HR Policy RAG Assistant",
-    page_icon="📘",
+    page_title="Asisten Kebijakan HR",
+    page_icon=":material/menu_book:",
     layout="centered",
 )
-
-st.title("📘 HR Policy RAG Assistant")
-st.caption("Asisten tanya jawab berbasis RAG untuk kebijakan HR sintetis.")
-
-with st.sidebar:
-    st.header("Tentang sistem")
-    st.markdown(
-        """
-        **Pipeline**
-
-        1. EmbeddingGemma
-        2. Qdrant vector search
-        3. Qwen 2.5 generation
-        4. Citation sumber kebijakan
-        """
-    )
-
-    st.divider()
-    st.metric("Retrieval Hit@3", "100%")
-    st.metric("RAG test pass rate", "100%")
-    st.caption("Baseline pada dataset sintetis berukuran kecil.")
-
-    if st.button("Periksa koneksi API", use_container_width=True):
-        if check_api_health():
-            st.success("FastAPI terhubung.")
-        else:
-            st.error("FastAPI tidak dapat diakses.")
-
-    if st.button("Hapus percakapan", use_container_width=True):
-        st.session_state.messages = []
-        st.rerun()
 
 if "messages" not in st.session_state:
     st.session_state.messages = []
 
-if not st.session_state.messages:
-    st.info("Contoh: Berapa hari hak cuti tahunan karyawan?")
+render_sidebar()
 
-for message in st.session_state.messages:
-    with st.chat_message(message["role"]):
-        st.markdown(message["content"])
-        render_sources(message.get("sources", []))
+st.title("Asisten Kebijakan HR")
+st.caption(
+    "Jawaban disusun dari dokumen kebijakan internal dan selalu menyertakan "
+    "sumbernya. Untuk keputusan resmi, konfirmasi ke tim HR."
+)
 
-question = st.chat_input("Tanyakan kebijakan cuti, kehadiran, atau kode etik...")
+typed_question = st.chat_input(
+    "Tulis pertanyaan tentang kebijakan HR…",
+    submit_mode="disable",
+    max_chars=500,
+)
+question = typed_question or st.session_state.pop("pending_question", None)
 
 if question:
-    user_message = {
-        "role": "user",
-        "content": question,
-        "sources": [],
-    }
-    st.session_state.messages.append(user_message)
+    st.session_state.messages.append({"role": "user", "content": question})
 
-    with st.chat_message("user"):
-        st.markdown(question)
+if not st.session_state.messages:
+    st.markdown("Tanyakan tentang cuti, jam kerja, atau kode etik. Contoh:")
+    for example in EXAMPLE_QUESTIONS:
+        st.button(example, on_click=ask_example, args=(example,))
 
-    with st.chat_message("assistant"):
-        try:
-            with st.spinner("Mencari kebijakan dan menyusun jawaban..."):
-                api_response = ask_api(question)
+for stored_message in st.session_state.messages:
+    render_message(stored_message)
 
-            answer = str(api_response["answer"])
-            sources = api_response.get("sources", [])
-
-            st.markdown(answer)
-            render_sources(sources)
-
-        except httpx.HTTPStatusError as error:
-            answer = (
-                "Backend menolak permintaan. "
-                f"Status HTTP: {error.response.status_code}."
-            )
-            sources = []
-            st.error(answer)
-
-        except httpx.RequestError:
-            answer = (
-                "FastAPI tidak dapat diakses. Pastikan backend "
-                "sedang berjalan pada port 8000."
-            )
-            sources = []
-            st.error(answer)
-
-    assistant_message = {
-        "role": "assistant",
-        "content": answer,
-        "sources": sources,
-    }
-    st.session_state.messages.append(assistant_message)
+if question:
+    with st.chat_message("assistant", avatar=ASSISTANT_AVATAR):
+        st.session_state.messages.append(stream_reply(question))

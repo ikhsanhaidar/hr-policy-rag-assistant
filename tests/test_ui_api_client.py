@@ -163,3 +163,22 @@ def test_owned_client_is_closed_and_injected_client_is_not():
     )
     PolicyApiClient(BASE_URL, http_client=injected).close()
     assert not injected.is_closed
+
+
+def test_malformed_json_raises_api_error_with_request_id():
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/ask/stream":
+            return sse_response("event: token\ndata: not json\n\n")
+        return httpx.Response(200, headers={"X-Request-ID": "r1"}, text="<html>")
+
+    client = make_client(handler)
+
+    for call in (
+        lambda: list(client.stream_answer("q")),
+        client.get_readiness,
+        client.list_documents,
+    ):
+        with pytest.raises(ApiError) as exc_info:
+            call()
+        assert exc_info.value.message == "Respons API tidak valid."
+        assert exc_info.value.request_id == "r1"

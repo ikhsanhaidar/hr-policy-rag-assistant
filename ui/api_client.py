@@ -106,24 +106,27 @@ class PolicyApiClient:
                     response.read()
                     raise self._error_from_response(response)
 
-                for event in parse_sse(response.iter_lines()):
-                    if event.name == "error":
-                        raise ApiError(
-                            str(event.data.get("detail", "")),
-                            event.data.get("request_id"),
-                        )
-                    yield event
+                try:
+                    for event in parse_sse(response.iter_lines()):
+                        if event.name == "error":
+                            raise ApiError(
+                                str(event.data.get("detail", "")),
+                                event.data.get("request_id"),
+                            )
+                        yield event
+                except ValueError as error:
+                    raise self._invalid_response_error(response) from error
         except httpx.TransportError as error:
             raise self._unreachable_error() from error
 
     def get_readiness(self) -> dict[str, Any]:
         """Return the readiness report for both ready and not-ready states."""
         response = self._request("GET", "/ready", allowed_statuses={503})
-        return response.json()
+        return self._json(response)
 
     def list_documents(self) -> list[dict[str, Any]]:
         """Return the indexed policy documents."""
-        return self._request("GET", "/documents").json()
+        return self._json(self._request("GET", "/documents"))
 
     def _request(
         self,
@@ -142,6 +145,19 @@ class PolicyApiClient:
             raise self._error_from_response(response)
 
         return response
+
+    def _json(self, response: httpx.Response) -> Any:
+        try:
+            return response.json()
+        except ValueError as error:
+            raise self._invalid_response_error(response) from error
+
+    @staticmethod
+    def _invalid_response_error(response: httpx.Response) -> ApiError:
+        return ApiError(
+            "Respons API tidak valid.",
+            response.headers.get(REQUEST_ID_HEADER),
+        )
 
     def _unreachable_error(self) -> ApiError:
         return ApiError(f"Layanan API tidak dapat dihubungi di {self.base_url}.")
