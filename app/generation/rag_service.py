@@ -14,7 +14,6 @@ from app.schemas.retrieval import SearchResult
 logger = logging.getLogger(__name__)
 
 CITATION_PATTERN = re.compile(r"\[S(\d+)\]")
-EXCERPT_MAX_CHARS = 300
 
 NO_CONTEXT_ANSWER = (
     "Maaf, informasi tersebut tidak ditemukan dalam dokumen kebijakan HR yang tersedia."
@@ -25,17 +24,6 @@ def _elapsed_ms(started: float) -> float:
     """Return milliseconds since a perf_counter reading, to one decimal."""
 
     return round((time.perf_counter() - started) * 1000, 1)
-
-
-def _make_excerpt(content: str) -> str:
-    """Collapse whitespace and truncate chunk text for display."""
-
-    text = " ".join(content.split())
-
-    if len(text) <= EXCERPT_MAX_CHARS:
-        return text
-
-    return text[: EXCERPT_MAX_CHARS - 1].rstrip() + "…"
 
 
 class RAGService:
@@ -255,7 +243,7 @@ class RAGService:
                 section_title=result.chunk.metadata.section_title,
                 chunk_id=result.chunk.metadata.chunk_id,
                 score=result.score,
-                excerpt=_make_excerpt(result.chunk.content),
+                excerpt=result.chunk.content.strip(),
             )
             for rank, result in enumerate(results, start=1)
         ]

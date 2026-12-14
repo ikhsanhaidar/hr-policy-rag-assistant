@@ -224,3 +224,35 @@ def test_logs_never_contain_question_text(caplog: pytest.LogCaptureFixture) -> N
     for record in caplog.records:
         assert "Rahasia" not in record.getMessage()
         assert "Rahasia" not in str(getattr(record, "fields", ""))
+
+
+def test_excerpt_keeps_full_chunk_text() -> None:
+    """Long chunks and line breaks survive in the excerpt."""
+    result = make_search_result()
+    long_text = "Baris pertama.\n\n" + "kalimat panjang " * 60 + "akhir."
+    result.chunk.content = long_text
+    service, _ = make_service([result], ["Jawaban [S1]."])
+
+    response = service.answer("Pertanyaan?")
+
+    assert len(long_text) > 300
+    assert response.sources[0].excerpt == long_text
+
+
+def test_mid_stream_error_propagates_unchanged() -> None:
+    """An LLM failure after a token escapes answer_stream as-is."""
+    service, llm_client = make_service([make_search_result()])
+    error = OllamaClientError("boom")
+
+    def failing_stream(prompt: str):
+        yield "Sebagian "
+        raise error
+
+    llm_client.generate_stream.side_effect = failing_stream
+    stream = service.answer_stream("Pertanyaan?")
+
+    assert next(stream).name == "sources"
+    assert next(stream).name == "token"
+    with pytest.raises(OllamaClientError) as raised:
+        next(stream)
+    assert raised.value is error

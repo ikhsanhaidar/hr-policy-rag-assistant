@@ -77,3 +77,21 @@ def test_generate_stream_raises_on_invalid_json_line() -> None:
 
     with pytest.raises(OllamaClientError):
         list(client.generate_stream("halo"))
+
+
+def test_generate_stream_wraps_timeout_during_iteration() -> None:
+    """A read timeout mid-stream becomes OllamaClientError."""
+
+    class TimingOut(httpx.SyncByteStream):
+        def __iter__(self):
+            yield b'{"response":"a","done":false}\n'
+            raise httpx.ReadTimeout("slow")
+
+    client = _client(
+        httpx.MockTransport(lambda request: httpx.Response(200, stream=TimingOut()))
+    )
+    stream = client.generate_stream("halo")
+
+    assert next(stream) == "a"
+    with pytest.raises(OllamaClientError):
+        next(stream)
