@@ -6,6 +6,7 @@ import time
 import uuid
 
 from starlette.datastructures import Headers, MutableHeaders
+from starlette.responses import JSONResponse
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from app.core.logging import request_id_var
@@ -34,12 +35,15 @@ class RequestContextMiddleware:
         token = request_id_var.set(request_id)
         started = time.perf_counter()
         status = 500
+        response_started = False
+        logged = False
 
         async def send_wrapper(message: Message) -> None:
-            nonlocal status
+            nonlocal status, response_started, logged
 
             if message["type"] == "http.response.start":
                 status = message["status"]
+                response_started = True
                 MutableHeaders(scope=message)[REQUEST_ID_HEADER] = request_id
 
             await send(message)
@@ -47,10 +51,24 @@ class RequestContextMiddleware:
             if message["type"] == "http.response.body" and not message.get(
                 "more_body", False
             ):
+                logged = True
                 self._log(scope, status, started)
 
         try:
             await self.app(scope, receive, send_wrapper)
+        except Exception:
+            if not response_started:
+                await JSONResponse(
+                    {
+                        "detail": "Terjadi kesalahan internal.",
+                        "request_id": request_id,
+                    },
+                    status_code=500,
+                )(scope, receive, send_wrapper)
+            elif not logged:
+                self._log(scope, status, started)
+
+            raise
         finally:
             request_id_var.reset(token)
 

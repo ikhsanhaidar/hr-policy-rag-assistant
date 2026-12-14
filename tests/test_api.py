@@ -182,3 +182,45 @@ def test_access_log_has_no_body_text(
     record = next(r for r in caplog.records if r.getMessage() == "http_request")
     assert set(record.fields) == {"method", "path", "status", "duration_ms"}
     assert record.fields["status"] == 200
+
+
+@pytest.fixture
+def failing_client(rag_service: Mock) -> Iterator[TestClient]:
+    """Provide a client whose app has a route raising an unhandled error."""
+
+    application = create_app(rag_service=rag_service)
+
+    @application.get("/boom")
+    def boom() -> None:
+        raise RuntimeError("boom")
+
+    with TestClient(application, raise_server_exceptions=False) as test_client:
+        yield test_client
+
+
+def test_unhandled_error_response_carries_request_id(
+    failing_client: TestClient,
+) -> None:
+    """A 500 response should echo the request ID in header and body."""
+
+    response = failing_client.get("/boom", headers={"X-Request-ID": "err-1"})
+
+    assert response.status_code == 500
+    assert response.headers["X-Request-ID"] == "err-1"
+    assert response.json() == {
+        "detail": "Terjadi kesalahan internal.",
+        "request_id": "err-1",
+    }
+
+
+def test_unhandled_error_is_logged_once_with_status_500(
+    failing_client: TestClient, caplog: pytest.LogCaptureFixture
+) -> None:
+    """An unhandled error should produce exactly one 500 access-log record."""
+
+    with caplog.at_level(logging.INFO, logger="app.access"):
+        failing_client.get("/boom", headers={"X-Request-ID": "err-2"})
+
+    records = [r for r in caplog.records if r.getMessage() == "http_request"]
+    assert len(records) == 1
+    assert records[0].fields["status"] == 500
