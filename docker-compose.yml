@@ -1,3 +1,11 @@
+x-app-env: &app-env
+  OLLAMA_BASE_URL: ${DOCKER_OLLAMA_BASE_URL:-http://ollama:11434}
+  OLLAMA_MODEL: ${OLLAMA_MODEL:-qwen2.5:latest}
+  EMBEDDING_MODEL: ${EMBEDDING_MODEL:-embeddinggemma:latest}
+  QDRANT_URL: http://qdrant:6333
+  API_BASE_URL: http://api:8000
+  LOG_LEVEL: ${LOG_LEVEL:-INFO}
+
 services:
   qdrant:
     image: qdrant/qdrant:v1.19.0
@@ -8,6 +16,79 @@ services:
       - "6334:6334"
     volumes:
       - qdrant_storage:/qdrant/storage
+    healthcheck:
+      test: ["CMD", "bash", "-c", ":> /dev/tcp/127.0.0.1/6333"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  ollama:
+    image: ollama/ollama:0.40.22
+    profiles: ["ollama"]
+    restart: unless-stopped
+    volumes:
+      - ollama_models:/root/.ollama
+    healthcheck:
+      test: ["CMD", "ollama", "list"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  ollama-pull:
+    image: ollama/ollama:0.40.22
+    profiles: ["ollama"]
+    depends_on:
+      ollama:
+        condition: service_healthy
+    environment:
+      OLLAMA_HOST: ollama:11434
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - ollama pull ${OLLAMA_MODEL:-qwen2.5:latest} && ollama pull ${EMBEDDING_MODEL:-embeddinggemma:latest}
+    restart: "no"
+
+  indexer:
+    build: .
+    image: hr-policy-rag:dev
+    command: ["python", "-m", "scripts.index_policies"]
+    environment: *app-env
+    depends_on:
+      qdrant:
+        condition: service_healthy
+      ollama-pull:
+        condition: service_completed_successfully
+        required: false
+    restart: "no"
+
+  api:
+    build: .
+    image: hr-policy-rag:dev
+    command: ["python", "-m", "uvicorn", "app.api.main:app", "--host", "0.0.0.0", "--port", "8000"]
+    environment: *app-env
+    ports:
+      - "8000:8000"
+    depends_on:
+      indexer:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=3)"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    restart: unless-stopped
+
+  ui:
+    build: .
+    image: hr-policy-rag:dev
+    command: ["python", "-m", "streamlit", "run", "ui/streamlit_app.py", "--server.address", "0.0.0.0", "--server.port", "8501"]
+    environment: *app-env
+    ports:
+      - "8501:8501"
+    depends_on:
+      api:
+        condition: service_healthy
+    restart: unless-stopped
 
 volumes:
   qdrant_storage:
+  ollama_models:
