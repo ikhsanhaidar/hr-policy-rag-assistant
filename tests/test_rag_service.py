@@ -358,3 +358,22 @@ def test_service_passes_settings_to_built_clients() -> None:
     assert service.retriever.settings is settings
     assert service.llm_client.settings is settings
     service.close()
+
+
+def test_readiness_matches_untagged_model_names_as_latest() -> None:
+    service, _, llm_client = make_readiness_service()
+    service.settings = Settings(
+        ollama_base_url="http://x",
+        ollama_model="qwen2.5",
+        embedding_model="embeddinggemma",
+    )
+
+    report = service.check_readiness()
+
+    assert report.checks["ollama"].ok is True
+
+    llm_client.list_models.return_value = ["qwen2.5"]
+    report = service.check_readiness()
+
+    assert report.checks["ollama"].ok is False
+    assert "embeddinggemma" in report.checks["ollama"].detail

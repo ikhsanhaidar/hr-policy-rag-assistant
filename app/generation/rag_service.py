@@ -24,6 +24,11 @@ NO_CONTEXT_ANSWER = (
 )
 
 
+def with_default_tag(model: str) -> str:
+    """Return the model name with Ollama's implicit ':latest' tag made explicit."""
+    return model if ":" in model else f"{model}:latest"
+
+
 def _elapsed_ms(started: float) -> float:
     """Return milliseconds since a perf_counter reading, to one decimal."""
 
@@ -94,8 +99,11 @@ class RAGService:
         except DependencyUnavailableError:
             return ComponentCheck(ok=False, detail="Tidak dapat dihubungi")
 
+        installed = {with_default_tag(name) for name in available}
         required = [self.settings.ollama_model, self.settings.embedding_model]
-        missing = [model for model in required if model not in available]
+        missing = [
+            model for model in required if with_default_tag(model) not in installed
+        ]
 
         if missing:
             return ComponentCheck(
