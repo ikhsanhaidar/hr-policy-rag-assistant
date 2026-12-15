@@ -256,6 +256,34 @@ def test_orphan_user_message_gets_an_error_reply():
     assert len(at.session_state["messages"]) == 2
 
 
+def test_orphan_is_answered_before_a_new_question(monkeypatch):
+    def stream_answer(self, question):
+        yield SseEvent("sources", {"sources": []})
+        yield SseEvent(
+            "done",
+            {
+                "question": question,
+                "answer": "Informasi tersebut tidak ditemukan.",
+                "context_found": False,
+                "sources": [],
+            },
+        )
+
+    monkeypatch.setattr(PolicyApiClient, "stream_answer", stream_answer)
+
+    at = run_app()
+    at.session_state["messages"] = [{"role": "user", "content": "Berapa cuti?"}]
+    at.chat_input[0].set_value("lokasi parkir").run()
+
+    assert not at.exception
+    messages = at.session_state["messages"]
+    assert [m["role"] for m in messages] == ["user", "assistant", "user", "assistant"]
+    assert messages[1]["error"] == (
+        "Jawaban terhenti sebelum selesai. Kirim ulang pertanyaan."
+    )
+    assert messages[2]["content"] == "lokasi parkir"
+
+
 def test_controls_are_disabled_while_an_example_is_answered(monkeypatch):
     chat_input_calls = []
     original = st.chat_input

@@ -282,8 +282,7 @@ typed_question = st.chat_input(
 )
 question = typed_question or pending_question
 
-if not question:
-    heal_interrupted_conversation()
+heal_interrupted_conversation()
 
 render_sidebar(busy=bool(question))
 
